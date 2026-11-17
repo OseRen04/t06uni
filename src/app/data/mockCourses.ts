@@ -77,7 +77,7 @@ export type SearchCriteria = {
 /**
  * 検索条件から模擬の授業を count 件作る。
  * 授業名・教員名に入力があればそれを使い、曜日・何コマの指定があればその枠にする。
- * 指定がないときは isFree(day, period) が true の空いている枠を優先する
+ * isFree(day, period) が true の空いている枠だけを使う。空きがなければ空配列を返す。
  */
 export function generateMockCourses(c: SearchCriteria, count: number, isFree: (day: number, period: number) => boolean): NewCourse[] {
   const r = rng(hash(JSON.stringify(c)));
@@ -87,7 +87,8 @@ export function generateMockCourses(c: SearchCriteria, count: number, isFree: (d
   }
   const free = slots.filter(([d, p]) => isFree(d, p));
   // 結果どうしが同じ枠で重ならないよう、枠を並べ替えてから順に割り当てる(枠が足りなければ一巡して使い回す)
-  const candidates = (free.length > 0 ? free : slots)
+  if (free.length === 0) return [];
+  const candidates = free
     .map(s => ({ s, k: r() }))
     .sort((a, b) => a.k - b.k)
     .map(x => x.s);

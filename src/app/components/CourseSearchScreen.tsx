@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Check, Plus, Search, User } from "lucide-react";
+import { Plus, Search, User } from "lucide-react";
 import type { Course, NewCourse } from "../types";
 import { CATALOG } from "../data/catalog";
 import { generateMockCourses, type SearchCriteria } from "../data/mockCourses";
@@ -29,8 +29,6 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
   const [day, setDay] = useState<number | null>(initialDay ?? null);
   const [period, setPeriod] = useState<number | null>(initialPeriod ?? null);
   const [professor, setProfessor] = useState("");
-  // 登録が目的の画面なので、最初は登録できる(空いている)コマだけを出す
-  const [freeOnly, setFreeOnly] = useState(true);
 
   // 「検索」を押した時点の条件。押すまでは null で、結果は出さない
   const [submitted, setSubmitted] = useState<SearchCriteria | null>(null);
@@ -42,7 +40,7 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
   const clearAll = () => { setName(""); setDay(null); setPeriod(null); setProfessor(""); setSubmitted(null); };
 
   const groups = submitted ? searchCourses(submitted, occupant) : [];
-  const visible = freeOnly ? groups.filter(g => !g.occupant) : groups;
+  const visible = groups.filter(g => !g.occupant);
   const hiddenCount = groups.length - visible.length;
   const total = visible.reduce((n, g) => n + g.courses.length, 0);
   const nameTokens = tokenize(submitted?.name ?? "");
@@ -107,7 +105,7 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
           </div>
         </form>
 
-        {/* 件数(検索のたびに読み上げる)と絞り込みの切り替え */}
+        {/* 件数(検索のたびに読み上げる) */}
         <div role="status" aria-live="polite">
           {submitted && (
             <div className="flex items-center gap-3 px-5 py-2" style={{ backgroundColor: "#F8F9FA", borderBottom: "1px solid #DADCE0" }}>
@@ -117,10 +115,7 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
                   <span style={{ fontWeight: 400, color: "#5F6368" }}>(登録済みの{hiddenCount}コマは非表示)</span>
                 )}
               </p>
-              <label className="flex items-center gap-2 cursor-pointer" style={{ fontSize: 13, color: "#3C4043", minHeight: 32 }}>
-                <input type="checkbox" checked={freeOnly} onChange={e => setFreeOnly(e.target.checked)} style={{ width: 18, height: 18, accentColor: "#1967D2" }} />
-                空きコマのみ
-              </label>
+
             </div>
           )}
         </div>
@@ -133,18 +128,14 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
               <p style={{ fontSize: 14, color: "#3C4043", lineHeight: 1.6 }}>
                 授業名・教員名・曜日・コマを指定して<br />「検索」を押してください
               </p>
-              <p style={{ fontSize: 12, color: "#5F6368" }}>何も指定せずに検索すると、すべての授業を表示します</p>
+              <p style={{ fontSize: 12, color: "#5F6368" }}>何も指定せずに検索すると、登録可能なコマの授業を表示します</p>
             </div>
           )}
 
           {submitted && visible.length === 0 && (
             <div className="py-10 text-center">
               <p style={{ fontSize: 14, color: "#3C4043" }}>空いているコマに該当する授業がありません</p>
-              {hiddenCount > 0 && (
-                <button onClick={() => setFreeOnly(false)} className="mt-2 px-3 rounded-xl" style={{ minHeight: 40, fontSize: 14, fontWeight: 700, color: "#1967D2" }}>
-                  登録済みのコマも表示する
-                </button>
-              )}
+
             </div>
           )}
 
@@ -166,12 +157,10 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
 
               <ul>
                 {g.courses.map((c, i) => {
-                  const registered = g.occupant?.name === c.name;
-                  const blocked = !!g.occupant && !registered;
                   return (
                     <li key={`${i}-${c.name}`} className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: "1px solid #E8EAED" }}>
                       <div className="flex-1 min-w-0">
-                        <p style={{ fontSize: 15, fontWeight: 700, color: blocked ? "#5F6368" : "#202124" }}>
+                        <p style={{ fontSize: 15, fontWeight: 700, color: "#202124" }}>
                           <Highlight text={c.name} tokens={nameTokens} />
                         </p>
                         <p style={{ fontSize: 13, color: "#5F6368" }}>
@@ -181,14 +170,6 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
                           {formatLocation(c)}
                         </p>
                       </div>
-                      {registered ? (
-                        <span className="flex items-center gap-1 flex-shrink-0" style={{ fontSize: 13, fontWeight: 700, color: "#188038" }}>
-                          <Check size={16} color="#188038" aria-hidden="true" />登録済み
-                        </span>
-                      ) : blocked ? (
-                        // 埋まっているコマは登録できないことを文字で示す(薄くするだけにしない)
-                        <span className="flex-shrink-0" style={{ fontSize: 12, color: "#5F6368" }}>このコマは埋まっています</span>
-                      ) : (
                         <button
                           onClick={() => onRegister(c)}
                           className="flex items-center gap-1 px-3 rounded-xl flex-shrink-0"
@@ -198,7 +179,6 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
                           <Plus size={16} color="white" aria-hidden="true" />
                           <span style={{ fontSize: 14, fontWeight: 700, color: "white" }}>登録</span>
                         </button>
-                      )}
                     </li>
                   );
                 })}
@@ -213,9 +193,9 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
 
 /**
  * 授業一覧から条件に合う授業を探し、曜日・時限ごとにまとめて時間割の順(月1 → 金5)に並べる。
- * モック環境なので、一覧からの該当が少ないときは検索条件どおりの模擬の授業で補い、必ず結果を出す
+ * モック環境なので、該当が少ないときは空きコマに限って模擬の授業で補う。
  */
-function searchCourses(c: SearchCriteria, occupant: (d: number, p: number) => Course | undefined): SlotGroup[] {
+export function searchCourses(c: SearchCriteria, occupant: (d: number, p: number) => Course | undefined): SlotGroup[] {
   const nameTokens = tokenize(c.name);
   const professorTokens = tokenize(c.professor);
   const filtered = nameTokens.length > 0 || professorTokens.length > 0 || c.day !== null || c.period !== null;
