@@ -12,13 +12,15 @@ import { Chip, ChipGroup, ScreenHeader, TextField } from "./common";
 type Props = {
   courses: Course[];
   initialQuery: string;             // 地図から戻ってきたときに、前の検索結果を出し直すため
+  selectedBuilding: string | null;
+  onSelectBuilding: (building: string | null) => void;
   onSearch: (q: string) => void;
   onSelectPlace: (p: Place) => void;
   onBack: () => void;
 };
 
 // キャンパス自由検索の画面:教室名・棟の名前で探し、結果からキャンパスマップを開く
-export function CampusSearchScreen({ courses, initialQuery, onSearch, onSelectPlace, onBack }: Props) {
+export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, onSelectBuilding, onSearch, onSelectPlace, onBack }: Props) {
   const [query, setQuery] = useState(initialQuery);
   // 「検索」を押した時点の語。押すまでは結果を出さない
   const [submitted, setSubmitted] = useState(initialQuery);
@@ -29,8 +31,9 @@ export function CampusSearchScreen({ courses, initialQuery, onSearch, onSelectPl
     onSearch(q);
   };
 
-  const results = searchPlaces(submitted, courses);
+  const results = searchPlaces(submitted, courses, selectedBuilding);
   const tokens = tokenize(submitted);
+  const hasSearch = tokens.length > 0 || selectedBuilding !== null;
 
   // 棟ごとにまとめる(棟そのものが結果になくても、その棟の教室があれば見出しを作る)
   const groups: { building: string; buildingHit: Place | undefined; rooms: Place[] }[] = [];
@@ -71,8 +74,9 @@ export function CampusSearchScreen({ courses, initialQuery, onSearch, onSelectPl
 
           {/* 文字を打たずに棟から探せるようにする */}
           <ChipGroup label="棟から探す">
+            <Chip label="すべての棟" selected={selectedBuilding === null} onClick={() => onSelectBuilding(null)} />
             {CAMPUS_BUILDINGS.map(b => (
-              <Chip key={b.id} label={b.id} selected={submitted.trim() === b.id} onClick={() => search(b.id)} />
+              <Chip key={b.id} label={b.id} selected={selectedBuilding === b.id} onClick={() => onSelectBuilding(b.id)} />
             ))}
           </ChipGroup>
         </div>
@@ -81,14 +85,14 @@ export function CampusSearchScreen({ courses, initialQuery, onSearch, onSelectPl
         <div className="pb-8">
           {/* 件数(検索のたびに読み上げる) */}
           <div role="status" aria-live="polite">
-            {tokens.length > 0 && (
+            {hasSearch && (
               <p className="px-5 py-2" style={{ fontSize: 13, fontWeight: 700, color: "#3C4043", backgroundColor: "#F8F9FA", borderBottom: "1px solid #DADCE0" }}>
-                「{submitted.trim()}」の検索結果 {results.length}件
+                {selectedBuilding ? `${selectedBuilding}：` : ""}{submitted.trim() ? `「${submitted.trim()}」の` : ""}検索結果 {results.length}件
               </p>
             )}
           </div>
 
-          {tokens.length === 0 && (
+          {!hasSearch && (
             <div className="flex flex-col items-center gap-2 py-12 px-8 text-center">
               <MapPin size={28} color="#80868B" aria-hidden="true" />
               <p style={{ fontSize: 14, color: "#3C4043", lineHeight: 1.6 }}>
@@ -97,7 +101,10 @@ export function CampusSearchScreen({ courses, initialQuery, onSearch, onSelectPl
             </div>
           )}
 
-          {tokens.length > 0 && groups.map(g => (
+          {hasSearch && results.length === 0 && (
+            <p className="px-5 py-10 text-center">該当する教室・棟がありません。検索条件を変更してください。</p>
+          )}
+          {hasSearch && groups.map(g => (
             <section key={g.building} aria-label={g.building}>
               {/* 棟の見出し。タップでその棟の地図を開く */}
               <h2>
