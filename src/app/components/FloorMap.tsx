@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { motion } from "motion/react";
-import { Clock } from "lucide-react";
+import { Clock, MapPin } from "lucide-react";
 import type { Course, Destination } from "../types";
 import { formatRoom, formatSlotWithTime } from "../lib/schedule";
 import { ScreenHeader } from "./common";
@@ -11,8 +12,8 @@ type Props = {
 };
 
 export function FloorMap({ destination, course, onBack }: Props) {
-  // 階が分からない(棟だけを検索した)ときは 1F を表示する
-  const floor = destination.floor ?? 1;
+  const [selectedFloor, setSelectedFloor] = useState(destination.floor ?? 1);
+  const floor = destination.floor ?? selectedFloor;
   const roomText = destination.roomNumber ? formatRoom(destination.roomNumber) : undefined;
 
   return (
@@ -29,6 +30,32 @@ export function FloorMap({ destination, course, onBack }: Props) {
       />
 
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+        {destination.floor === undefined && (
+          <div className="space-y-2" role="group" aria-label="階を選択">
+            <p style={{ fontSize: 14, fontWeight: 700, color: "#3C4043" }}>表示する階を選択</p>
+            <div className="flex gap-2">
+              {[1, 2].map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={floor === value}
+                  onClick={() => setSelectedFloor(value)}
+                  className="flex-1 rounded-xl py-3"
+                  style={{
+                    border: `1px solid ${floor === value ? "#1967D2" : "#DADCE0"}`,
+                    backgroundColor: floor === value ? "#E8F0FE" : "white",
+                    color: floor === value ? "#185ABC" : "#3C4043",
+                    fontSize: 15,
+                    fontWeight: 700,
+                  }}
+                >
+                  {value}階
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* フロアマップのデータがまだないため、表示位置だけ確保しておく */}
         <div
           className="flex flex-col items-center justify-center gap-1.5 rounded-2xl"
@@ -36,6 +63,7 @@ export function FloorMap({ destination, course, onBack }: Props) {
           role="img"
           aria-label={`フロアマップはまだありません。${destination.building} ${floor}F${roomText ? `、${roomText}` : ""}`}
         >
+          {roomText && <MapPin size={32} color="#C5221F" aria-hidden="true" />}
           <p style={{ fontSize: 18, fontWeight: 700, color: "#5F6368" }}>ここにフロアマップを表示</p>
           <p style={{ fontSize: 13, color: "#5F6368" }}>
             {destination.building} {floor}F の図{roomText ? `と、${roomText}のピン` : ""}

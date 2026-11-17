@@ -7,21 +7,20 @@ export type CampusBuilding = {
   id: string;
   x: number; y: number; w: number; h: number;
   labelX: number; labelY: number;
-  pinX: number; pinY: number; // pin tip = top-center of building
   door: Point;                // 建物の入口
   access: Point;              // 入口につながる道路上の点
   hasClassrooms: boolean;     // 講義の登録先として選べる建物か
 };
 
 export const CAMPUS_BUILDINGS: CampusBuilding[] = [
-  { id: "学部棟",   x: 120, y: 150, w: 52, h: 128, labelX: 146, labelY: 214, pinX: 146, pinY: 134, door: { x: 120, y: 214 }, access: { x: 117, y: 214 }, hasClassrooms: true },
-  { id: "図書館",   x: 20,  y: 150, w: 82, h: 58,  labelX: 61,  labelY: 179, pinX: 61,  pinY: 134, door: { x: 61,  y: 150 }, access: { x: 61,  y: 140 }, hasClassrooms: true },
-  { id: "研究棟A",  x: 290, y: 150, w: 78, h: 52,  labelX: 329, labelY: 176, pinX: 329, pinY: 134, door: { x: 329, y: 150 }, access: { x: 329, y: 140 }, hasClassrooms: true },
-  { id: "研究棟B",  x: 290, y: 218, w: 78, h: 64,  labelX: 329, labelY: 250, pinX: 329, pinY: 202, door: { x: 290, y: 250 }, access: { x: 271, y: 250 }, hasClassrooms: true },
-  { id: "体育館",   x: 18,  y: 325, w: 76, h: 80,  labelX: 56,  labelY: 365, pinX: 56,  pinY: 309, door: { x: 94,  y: 365 }, access: { x: 117, y: 365 }, hasClassrooms: true },
-  { id: "食堂",     x: 215, y: 325, w: 70, h: 54,  labelX: 250, labelY: 352, pinX: 250, pinY: 309, door: { x: 250, y: 325 }, access: { x: 250, y: 310 }, hasClassrooms: false },
-  { id: "学生会館", x: 215, y: 395, w: 70, h: 54,  labelX: 250, labelY: 422, pinX: 250, pinY: 379, door: { x: 250, y: 449 }, access: { x: 250, y: 466 }, hasClassrooms: false },
-  { id: "講義棟",   x: 120, y: 295, w: 52, h: 54,  labelX: 146, labelY: 322, pinX: 146, pinY: 279, door: { x: 172, y: 322 }, access: { x: 195, y: 322 }, hasClassrooms: true },
+  { id: "学部棟",   x: 120, y: 150, w: 52, h: 128, labelX: 146, labelY: 214, door: { x: 120, y: 214 }, access: { x: 117, y: 214 }, hasClassrooms: true },
+  { id: "図書館",   x: 20,  y: 150, w: 82, h: 58,  labelX: 61,  labelY: 179, door: { x: 61,  y: 150 }, access: { x: 61,  y: 140 }, hasClassrooms: true },
+  { id: "研究棟A",  x: 290, y: 150, w: 78, h: 52,  labelX: 329, labelY: 176, door: { x: 329, y: 150 }, access: { x: 329, y: 140 }, hasClassrooms: true },
+  { id: "研究棟B",  x: 290, y: 218, w: 78, h: 64,  labelX: 329, labelY: 250, door: { x: 290, y: 250 }, access: { x: 271, y: 250 }, hasClassrooms: true },
+  { id: "体育館",   x: 18,  y: 325, w: 76, h: 80,  labelX: 56, labelY: 365, door: { x: 94,  y: 365 }, access: { x: 117, y: 365 }, hasClassrooms: true },
+  { id: "食堂",     x: 215, y: 325, w: 70, h: 54,  labelX: 250, labelY: 352, door: { x: 250, y: 325 }, access: { x: 250, y: 310 }, hasClassrooms: false },
+  { id: "学生会館", x: 215, y: 395, w: 70, h: 54,  labelX: 250, labelY: 422, door: { x: 250, y: 449 }, access: { x: 250, y: 466 }, hasClassrooms: false },
+  { id: "講義棟",   x: 120, y: 295, w: 52, h: 54,  labelX: 146, labelY: 322, door: { x: 172, y: 322 }, access: { x: 195, y: 322 }, hasClassrooms: true },
 ];
 
 export const CLASSROOM_BUILDINGS = CAMPUS_BUILDINGS.filter(b => b.hasClassrooms).map(b => b.id);

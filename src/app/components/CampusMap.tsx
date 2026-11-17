@@ -1,22 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, MapPin, Clock, Navigation, Footprints, Compass as CompassIcon } from "lucide-react";
+import { ArrowLeft, Clock, Navigation, Footprints, Compass as CompassIcon } from "lucide-react";
 import type { Course, Destination } from "../types";
 import {
   CAMPUS_BUILDINGS, GATE, findBuilding, findRoute, routeToPath, walkMinutes, type Point,
 } from "../data/campus";
-import { useCampusLocation, type LocationStatus } from "../hooks/useCampusLocation";
+import { useCampusLocation } from "../hooks/useCampusLocation";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
 import { formatRoom, formatSlotWithTime } from "../lib/schedule";
-
-// GPS の現在地が使えないとき、正門を起点にしている理由
-const FALLBACK_REASON: Record<Exclude<LocationStatus, "ok">, string> = {
-  loading: "現在地を取得中…",
-  denied: "位置情報が許可されていないため正門から案内",
-  outside: "キャンパスの外にいるため正門から案内",
-  unconfigured: "キャンパスの位置が未設定のため正門から案内",
-  error: "現在地を取得できないため正門から案内",
-};
 
 const TREES = [
   [44,44],[76,60],[312,36],[342,56],[362,42],
@@ -24,23 +15,9 @@ const TREES = [
   [68,438],[86,458],[170,530],[220,530],
 ];
 
-function Pin({ x, y }: { x: number; y: number }) {
-  return (
-    <motion.g
-      initial={{ y: -18, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ delay: 1.4, type: "spring", stiffness: 280, damping: 14 }}
-      style={{ transformOrigin: `${x}px ${y + 18}px` }}
-    >
-      <ellipse cx={x} cy={y + 20} rx="7" ry="3.5" fill="rgba(0,0,0,0.18)" />
-      <path
-        d={`M ${x} ${y + 18} C ${x - 9} ${y + 9} ${x - 11} ${y} ${x - 11} ${y - 3} A 11 11 0 1 1 ${x + 11} ${y - 3} C ${x + 11} ${y} ${x + 9} ${y + 9} ${x} ${y + 18} Z`}
-        fill="#C5221F"
-      />
-      <circle cx={x} cy={y - 3} r="4.5" fill="white" />
-    </motion.g>
-  );
-}
+const MAP_WIDTH = 390;
+const MAP_HEIGHT = 560;
+const MAP_ZOOM = 1.3;
 
 function CurrentLocation({ at, heading, label }: { at: Point; heading: number | null; label: string }) {
   const { x, y } = at;
@@ -99,6 +76,14 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
   const location = useCampusLocation();
   const bld = findBuilding(destination.building);
+  const [viewBox, setViewBox] = useState({
+    x: (MAP_WIDTH - MAP_WIDTH / MAP_ZOOM) / 2,
+    y: 80,
+    width: MAP_WIDTH / MAP_ZOOM,
+    height: MAP_HEIGHT / MAP_ZOOM,
+  });
+  const [isDragging, setIsDragging] = useState(false);
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
 
   const usingGps = location.status === "ok" && location.point !== null;
   const start = usingGps ? location.point! : GATE;
@@ -113,6 +98,38 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
     course && destination.roomNumber ? formatRoom(destination.roomNumber) : "",
   ].filter(Boolean).join("　");
 
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointer.current || pointer.current.id !== event.pointerId) return;
+    const previous = pointer.current;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const scale = Math.max(rect.width / viewBox.width, rect.height / viewBox.height);
+    const dx = (event.clientX - previous.x) / scale;
+    const dy = (event.clientY - previous.y) / scale;
+    pointer.current = { ...previous, x: event.clientX, y: event.clientY };
+    setViewBox(current => ({
+      ...current,
+      x: Math.max(0, Math.min(MAP_WIDTH - current.width, current.x - dx)),
+      y: Math.max(0, Math.min(MAP_HEIGHT - current.height, current.y - dy)),
+    }));
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pointer.current?.id !== event.pointerId) return;
+    pointer.current = null;
+    setIsDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
   return (
     <motion.div
       className="flex flex-col h-full"
@@ -125,12 +142,22 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
       </h1>
 
       {/* Full-screen map SVG */}
-      <div className="absolute inset-0" style={{ bottom: 214 }}>
+      <div
+        className="absolute inset-0"
+        style={{ bottom: 214, touchAction: "none", userSelect: "none", cursor: isDragging ? "grabbing" : "grab" }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+      >
         {/* 1.1.1 非テキストコンテンツ:地図が伝えている内容を文字でも伝える */}
         <svg
-          viewBox="0 0 390 560" className="w-full h-full" preserveAspectRatio="xMidYMid slice"
+          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
+          className="w-full h-full"
+          preserveAspectRatio="xMidYMid slice"
+          style={{ pointerEvents: "none" }}
           role="img" focusable="false"
-          aria-label={`キャンパスマップ。${usingGps ? "現在地" : "正門"}から${destination.building}の入口までの道順を青い線で示しています。徒歩約${walkText}分。北は上です。`}
+          aria-label={`キャンパスマップ。ドラッグして地図を移動できます。${usingGps ? "現在地" : "正門"}から${destination.building}の入口までの道順を青い線で示しています。徒歩約${walkText}分。北は上です。`}
         >
 
           {/* Base ground */}
@@ -228,9 +255,6 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
             </>
           )}
 
-          {/* Destination pin */}
-          {bld && <Pin x={bld.pinX} y={bld.pinY} />}
-
           {/* 現在地 */}
           <CurrentLocation at={start} heading={location.heading} label={usingGps ? "現在地" : "正門(仮の現在地)"} />
 
@@ -239,33 +263,16 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
         </svg>
       </div>
 
-      {/* Top search bar */}
+      {/* Top controls */}
       <div className="absolute top-0 left-0 right-0 z-30 pt-12 px-3">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onBack}
-            className="w-10 h-10 rounded-full bg-white flex items-center justify-center flex-shrink-0"
-            style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
-            aria-label="前の画面に戻る"
-          >
-            <ArrowLeft size={20} color="#202124" aria-hidden="true" />
-          </button>
-          <div
-            className="flex-1 bg-white rounded-3xl px-4 py-2.5 flex items-center gap-2"
-            style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
-          >
-            <MapPin size={16} color="#C5221F" aria-hidden="true" />
-            <div className="flex-1">
-              <p style={{ fontSize: 14, fontWeight: 600, color: "#202124" }}>{destination.building}</p>
-              <p style={{ fontSize: 12, color: "#5F6368" }}>
-                {usingGps ? "現在地" : "正門"}から徒歩約{walkText}分
-              </p>
-              {location.status !== "ok" && (
-                <p style={{ fontSize: 12, color: "#B06000" }}>{FALLBACK_REASON[location.status]}</p>
-              )}
-            </div>
-          </div>
-        </div>
+        <button
+          onClick={onBack}
+          className="w-10 h-10 rounded-full bg-white flex items-center justify-center flex-shrink-0"
+          style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
+          aria-label="前の画面に戻る"
+        >
+          <ArrowLeft size={20} color="#202124" aria-hidden="true" />
+        </button>
 
         {/* iPhone の Safari は、方角センサーの許可をボタンから求める必要がある */}
         {location.headingPermission === "prompt" && (
