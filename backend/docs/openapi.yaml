@@ -1,0 +1,887 @@
+openapi: 3.1.0
+info:
+  title: キャンパス授業ナビ API
+  version: 0.1.0
+  description: |
+    キャンパス授業ナビのバックエンド API(Cloudflare Workers + D1)。
+
+    元にした設計書(2026-11-17 時点):
+    - `backend/docs/マスターデータAPI設計.md`(/terms・/buildings・/rooms、#16)
+    - `backend/docs/catalog検索API設計.md`(/catalog、#17)
+    - `backend/docs/api設計_places.md`(/places、#18)
+    - `docs/API設計.md`(ブランチ 1117api-sekkei。上の 3 つにない API:ログイン・時間割・フロア案内)
+
+    共通の決まり:
+    - 曜日 `day` は 0=月 … 4=金、時限 `period` は 1〜5
+    - 一覧は `limit`(既定 50、最大 200)と `cursor` で区切る。`cursor` の中身はクライアントが作ったり読んだりしない
+    - エラーはすべて `Error` の形で返す。`message` は画面にそのまま出せる日本語
+    - `/api/v1/me/...` はログインが必要。ログインの方式は #11 で決める(下の `session` は仮)
+servers:
+  - url: https://campus-navi.campus-navi-backend.workers.dev
+    description: 本番(Cloudflare Workers)
+  - url: http://localhost:8787
+    description: 手元(wrangler dev)
+
+# 既定はログイン不要。ログインが必要な API は、それぞれの operation で `session` を指定する
+security:
+  - {}
+
+tags:
+  - name: system
+    description: 動作確認
+  - name: master
+    description: 学期・棟・教室(全員共通)
+  - name: search
+    description: 授業一覧・教室と棟の検索
+  - name: guide
+    description: 建物内の案内
+  - name: auth
+    description: ログイン
+  - name: timetable
+    description: 自分の時間割(ログインが必要)
+
+paths:
+  /healthz:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: 動作確認
+      responses:
+        "200":
+          description: 動いている
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+              example: { status: ok }
+
+  /api/v1/terms:
+    get:
+      tags: [master]
+      operationId: listTerms
+      summary: 学期の一覧と、今日の日付に当たる学期
+      description: 学期は開始日の昇順。`current` は日本時間の今日が期間内(両端を含む)にある学期の ID
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 学期の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TermList"
+              example:
+                items:
+                  - { id: "2026-1", name: 前期, startDate: "2026-04-01", endDate: "2026-09-30" }
+                  - { id: "2026-2", name: 後期, startDate: "2026-10-01", endDate: "2027-03-31" }
+                current: "2026-2"
+                nextCursor: null
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/buildings:
+    get:
+      tags: [master]
+      operationId: listBuildings
+      summary: 棟の一覧(地図の表示情報つき)
+      description: '`order` の昇順。シードデータは 8 件'
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 棟の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildingList"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/rooms:
+    get:
+      tags: [master]
+      operationId: listRooms
+      summary: 棟の教室の一覧
+      description: '階の昇順、同じ階では教室番号の自然順(101 → 102 → 110)。教室がない棟は `items: []`'
+      parameters:
+        - name: buildingId
+          in: query
+          required: true
+          description: 棟の ID
+          schema: { type: string, minLength: 1 }
+          example: 学部棟
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 教室の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomList"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/rooms/{roomId}/guide:
+    get:
+      tags: [guide]
+      operationId: getFloorGuide
+      summary: 建物の入口から教室までの案内
+      description: 案内のデータがない教室は 404。画面は「この教室の建物内案内はまだありません」と出す(#25)
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+          example: room_0005
+      responses:
+        "200":
+          description: 案内の段階
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FloorGuide"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/catalog:
+    get:
+      tags: [search]
+      operationId: searchCatalog
+      summary: 授業一覧の検索
+      description: |
+        条件はすべて AND。`q`・`professor` は前後の空白を消し、半角・全角スペースで分けたすべての語を部分一致で比べる(大文字・小文字は区別しない)。
+        並び順は曜日 → 時限 → ID の昇順。模擬の授業は返さない
+      parameters:
+        - $ref: "#/components/parameters/TermIdRequired"
+        - name: q
+          in: query
+          description: 授業名
+          schema: { type: string }
+          example: 経済
+        - name: professor
+          in: query
+          description: 教員名
+          schema: { type: string }
+          example: 田中
+        - name: day
+          in: query
+          schema: { $ref: "#/components/schemas/Day" }
+        - name: period
+          in: query
+          schema: { $ref: "#/components/schemas/Period" }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 条件に合う授業
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCourseList"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/places:
+    get:
+      tags: [search]
+      operationId: searchPlaces
+      summary: 教室・棟の自由検索
+      description: |
+        `q` と `buildingId` のどちらかは必須。語は NFKC で正規化して小文字にそろえ、教室名・棟名・教室番号・「1F」・「1階」のどれかに部分一致すれば当たり。
+        並び順は棟の順 → 棟そのもの → 階 → 教室番号の自然順。該当なしは 200 で `items: []`。
+        ログインしていないときは `Cache-Control: public, max-age=300`、ログイン中は `private, no-store`
+      security:
+        - {}
+        - session: []
+      parameters:
+        - name: q
+          in: query
+          description: 検索語(50 文字まで)
+          schema: { type: string, maxLength: 50 }
+          example: 研究棟A
+        - name: buildingId
+          in: query
+          description: この棟と、この棟の教室だけを返す(#5)
+          schema: { type: string }
+          example: 学部棟
+        - $ref: "#/components/parameters/TermIdOptional"
+      responses:
+        "200":
+          description: 当たった棟と教室
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              example: public, max-age=300
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaceSearchResult"
+              example:
+                query: { q: 研究棟A, buildingId: null, tokens: [研究棟a] }
+                total: 2
+                items:
+                  - { kind: building, key: b-研究棟A, title: 研究棟A, buildingId: 研究棟A }
+                  - kind: room
+                    key: r-room_0040
+                    roomId: room_0040
+                    title: 103号室
+                    buildingId: 研究棟A
+                    floor: 1
+                    roomNumber: "103"
+                    usedBy:
+                      - { entryId: ent_0007, name: データ分析, day: 4, period: 2 }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/auth/login:
+    get:
+      tags: [auth]
+      operationId: login
+      summary: ログイン画面へ移動する
+      description: 'ログインの方式は #11 で決める。決まるまでは仮の定義'
+      parameters:
+        - name: redirectTo
+          in: query
+          description: ログイン後に戻る画面のパス
+          schema: { type: string, default: / }
+      responses:
+        "302":
+          description: ログイン画面(または外部の認証画面)へ移動
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: ログアウトする
+      security:
+        - session: []
+      responses:
+        "204":
+          description: ログアウトした(セッションの Cookie を消す)
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/v1/me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: ログイン中の利用者
+      security:
+        - session: []
+      responses:
+        "200":
+          description: 利用者
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/v1/me/timetable:
+    get:
+      tags: [timetable]
+      operationId: getTimetable
+      summary: 学期の時間割
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/TermIdOptional"
+      responses:
+        "200":
+          description: 時間割
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timetable"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/me/timetable/entries:
+    post:
+      tags: [timetable]
+      operationId: createTimetableEntry
+      summary: 講義を登録する(置き換えもできる)
+      description: |
+        授業一覧から登録するときは `catalogId` だけを送ると、サーバーが講義名・教室などを写す。授業一覧にない講義は全項目を送る。
+        同じコマに講義があると 409。`replace: true` なら今ある講義を消して登録する(#21、1 つのトランザクション)
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/CreateEntryFromCatalog"
+                - $ref: "#/components/schemas/CreateEntryManual"
+            examples:
+              fromCatalog:
+                summary: 授業一覧から登録
+                value: { termId: "2026-1", catalogId: cat_0001 }
+              manual:
+                summary: 自由入力で登録
+                value: { termId: "2026-1", name: ゼミ, professor: 森 准教授, day: 2, period: 5, building: 研究棟A, floor: 3, roomNumber: "310" }
+              replace:
+                summary: 埋まっているコマを置き換え
+                value: { termId: "2026-1", catalogId: cat_0042, replace: true }
+      responses:
+        "201":
+          description: 登録した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateEntryResult"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/SlotOccupied" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/me/timetable/entries/{entryId}:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema: { type: string }
+        example: ent_0001
+    patch:
+      tags: [timetable]
+      operationId: updateTimetableEntry
+      summary: 講義を変更する
+      description: 変える項目だけを送る。曜日・時限を変えて別の講義とぶつかると 409。他の利用者の講義は 404
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEntry"
+            example: { roomNumber: "105" }
+      responses:
+        "200":
+          description: 変更後の講義
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimetableEntry"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/SlotOccupied" }
+        "500": { $ref: "#/components/responses/Internal" }
+    delete:
+      tags: [timetable]
+      operationId: deleteTimetableEntry
+      summary: 講義を削除する
+      security:
+        - session: []
+      responses:
+        "204":
+          description: 削除した
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/me/timetable/import:
+    post:
+      tags: [timetable]
+      operationId: importTimetable
+      summary: 端末(IndexedDB)の時間割をアカウントに移す
+      description: サーバーに同じコマの講義があるときはサーバーの講義を残し、端末の講義は `skipped` で返す(#22)
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "200":
+          description: 移した結果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /api/v1/me/timetable/reset:
+    post:
+      tags: [timetable]
+      operationId: resetTimetable
+      summary: 時間割をデモ用の 10 件に戻す(開発環境だけ)
+      description: 本番では 404 を返す
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/TermIdOptional"
+      responses:
+        "200":
+          description: 戻したあとの時間割
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timetable"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+      description: 'ログインのセッション(HttpOnly・Secure・SameSite=Lax)。方式は #11 で決めるまで仮'
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: 1 ページの最大件数
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: 前のページの `nextCursor`。初回は省略する
+      schema: { type: string }
+    TermIdRequired:
+      name: termId
+      in: query
+      required: true
+      description: 学期 ID
+      schema: { $ref: "#/components/schemas/TermId" }
+    TermIdOptional:
+      name: termId
+      in: query
+      description: 学期 ID。省略時は `/api/v1/terms` の `current`
+      schema: { $ref: "#/components/schemas/TermId" }
+
+  responses:
+    ValidationFailed:
+      description: 入力の形が正しくない
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: VALIDATION_FAILED, message: 時限は1〜5で指定してください, details: {} }
+    Unauthenticated:
+      description: ログインしていない
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: UNAUTHENTICATED, message: ログインしてください, details: {} }
+    NotFound:
+      description: 指定した ID のデータがない
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: NOT_FOUND, message: 棟「第9棟」はありません, details: {} }
+    SlotOccupied:
+      description: 同じ学期・曜日・時限に講義がすでにある
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/SlotOccupiedError" }
+          example:
+            error:
+              code: SLOT_OCCUPIED
+              message: 月曜 1限には「マーケティング・マネジメント」が登録されています
+              details: { conflictingEntryId: ent_0012 }
+    Internal:
+      description: サーバー側の不具合
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: INTERNAL, message: サーバーでエラーが起きました。時間をおいてもう一度試してください, details: {} }
+
+  schemas:
+    # ---- 共通 ----
+    Day:
+      type: integer
+      minimum: 0
+      maximum: 4
+      description: 曜日。0=月、1=火、2=水、3=木、4=金
+    Period:
+      type: integer
+      minimum: 1
+      maximum: 5
+      description: 時限
+    TermId:
+      type: string
+      pattern: '^\d{4}-[12]$'
+      description: 学期 ID。`年度-1`(前期)または `年度-2`(後期)
+      example: "2026-1"
+    Color:
+      type: string
+      pattern: '^#[0-9A-Fa-f]{6}$'
+      description: 時間割のセルの色
+      example: "#F9A8D4"
+    NextCursor:
+      type: [string, "null"]
+      description: 次のページがあるときのカーソル。ないときは null
+    Point:
+      type: object
+      required: [x, y]
+      properties:
+        x: { type: number }
+        y: { type: number }
+
+    ErrorCode:
+      type: string
+      enum: [VALIDATION_FAILED, UNAUTHENTICATED, NOT_FOUND, SLOT_OCCUPIED, INTERNAL]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { $ref: "#/components/schemas/ErrorCode" }
+            message:
+              type: string
+              description: 画面の通知にそのまま出せる日本語
+            details:
+              type: object
+              additionalProperties: true
+    SlotOccupiedError:
+      type: object
+      description: 409 のときの Error。`details.conflictingEntryId` が必ず入る
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { const: SLOT_OCCUPIED }
+            message: { type: string }
+            details:
+              type: object
+              required: [conflictingEntryId]
+              properties:
+                conflictingEntryId:
+                  type: string
+                  description: そのコマに今ある講義の ID
+
+    # ---- 学期・棟・教室 ----
+    Term:
+      type: object
+      required: [id, name, startDate, endDate]
+      properties:
+        id: { $ref: "#/components/schemas/TermId" }
+        name: { type: string, example: 前期 }
+        startDate: { type: string, format: date, example: "2026-04-01" }
+        endDate: { type: string, format: date, example: "2026-09-30" }
+    TermList:
+      type: object
+      required: [items, current, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Term" }
+        current:
+          type: [string, "null"]
+          description: 今日の日付が期間内にある学期の ID。なければ null
+          example: "2026-2"
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    Building:
+      type: object
+      description: 棟。地図の表示情報はフロントの `CampusBuilding` と同じ形(座標は地図 SVG の viewBox 0 0 390 560)
+      required: [id, order, x, y, w, h, labelX, labelY, pinX, pinY, door, access, hasClassrooms]
+      properties:
+        id: { type: string, example: 学部棟 }
+        order: { type: integer, minimum: 0, description: 表示順 }
+        x: { type: number }
+        y: { type: number }
+        w: { type: number }
+        h: { type: number }
+        labelX: { type: number }
+        labelY: { type: number }
+        pinX: { type: number }
+        pinY: { type: number }
+        door: { $ref: "#/components/schemas/Point" }
+        access: { $ref: "#/components/schemas/Point" }
+        hasClassrooms:
+          type: boolean
+          description: 講義の登録先として選べる棟か(食堂・学生会館は false)
+    BuildingList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Building" }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    Room:
+      type: object
+      required: [id, buildingId, floor, roomNumber]
+      properties:
+        id: { type: string, example: room_0001 }
+        buildingId: { type: string, example: 学部棟 }
+        floor: { type: integer, example: 1 }
+        roomNumber: { type: string, example: "104", description: 例 104、L101、アリーナ }
+    RoomList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Room" }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    # ---- 授業一覧 ----
+    CatalogCourse:
+      type: object
+      required: [id, termId, name, professor, day, period, building, floor, roomNumber]
+      properties:
+        id: { type: string, example: cat_0001 }
+        termId: { $ref: "#/components/schemas/TermId" }
+        name: { type: string, example: ミクロ経済学 }
+        professor: { type: string, example: 田中 教授 }
+        day: { $ref: "#/components/schemas/Day" }
+        period: { $ref: "#/components/schemas/Period" }
+        building: { type: string, example: 学部棟 }
+        floor: { type: integer, example: 1 }
+        roomNumber: { type: string, example: "109" }
+    CatalogCourseList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CatalogCourse" }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    # ---- 教室・棟の検索 ----
+    PlaceBuilding:
+      type: object
+      required: [kind, key, title, buildingId]
+      properties:
+        kind: { const: building }
+        key: { type: string, example: b-学部棟, description: 一覧の中で重ならない値(React の key 用) }
+        title: { type: string, example: 学部棟 }
+        buildingId: { type: string, example: 学部棟 }
+    PlaceRoom:
+      type: object
+      required: [kind, key, roomId, title, buildingId, floor, roomNumber]
+      properties:
+        kind: { const: room }
+        key:
+          type: string
+          description: 教室一覧の教室は `r-教室ID`、時間割だけにある教室は `u-棟名-階-教室番号`
+          example: r-room_0040
+        roomId:
+          type: [string, "null"]
+          description: 教室一覧(rooms)の ID。時間割だけにある教室は null
+          example: room_0040
+        title: { type: string, example: 103号室, description: 数字・英字の教室番号は「○○号室」、それ以外はそのまま }
+        buildingId: { type: string, example: 研究棟A }
+        floor: { type: integer, example: 1 }
+        roomNumber: { type: string, example: "103" }
+        usedBy:
+          type: array
+          description: ログイン中のみ。その教室を使う自分の講義。1 件もないときは出さない
+          items: { $ref: "#/components/schemas/UsedBy" }
+    Place:
+      oneOf:
+        - $ref: "#/components/schemas/PlaceBuilding"
+        - $ref: "#/components/schemas/PlaceRoom"
+      discriminator:
+        propertyName: kind
+        mapping:
+          building: "#/components/schemas/PlaceBuilding"
+          room: "#/components/schemas/PlaceRoom"
+    UsedBy:
+      type: object
+      required: [entryId, name, day, period]
+      properties:
+        entryId: { type: string, example: ent_0007 }
+        name: { type: string, example: データ分析 }
+        day: { $ref: "#/components/schemas/Day" }
+        period: { $ref: "#/components/schemas/Period" }
+    PlaceSearchResult:
+      type: object
+      required: [query, total, items]
+      properties:
+        query:
+          type: object
+          required: [q, buildingId, tokens]
+          properties:
+            q: { type: [string, "null"], description: 受け取った q(前後の空白を消したもの) }
+            buildingId: { type: [string, "null"] }
+            tokens:
+              type: array
+              items: { type: string }
+              description: 正規化したあとの検索語。画面の強調表示に使う
+        total: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Place" }
+
+    # ---- フロア案内 ----
+    GuideStep:
+      type: object
+      required: [order, title, description, photoUrl, position]
+      properties:
+        order: { type: integer, minimum: 1 }
+        title: { type: string, example: 学部棟の正面玄関 }
+        description: { type: string }
+        photoUrl: { type: string, example: /assets/guides/genkan.png }
+        position:
+          $ref: "#/components/schemas/Point"
+          description: フロア図上の現在地マーカーの位置
+    FloorGuide:
+      type: object
+      required: [roomId, steps]
+      properties:
+        roomId: { type: string, example: room_0005 }
+        steps:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/GuideStep" }
+
+    # ---- 利用者・時間割 ----
+    User:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: { type: string, example: usr_0001 }
+        displayName: { type: string, example: 島根 太郎 }
+
+    TimetableEntry:
+      type: object
+      description: 時間割の講義。今のフロントの `Course` 型に `termId`・`catalogId` を足した形
+      required: [id, termId, catalogId, name, professor, day, period, building, floor, roomNumber, color]
+      properties:
+        id: { type: string, example: ent_0001 }
+        termId: { $ref: "#/components/schemas/TermId" }
+        catalogId:
+          type: [string, "null"]
+          description: 授業一覧から登録したときだけ入る
+          example: cat_0001
+        name: { type: string, example: マーケティング・マネジメント }
+        professor: { type: string, example: 田中 教授 }
+        day: { $ref: "#/components/schemas/Day" }
+        period: { $ref: "#/components/schemas/Period" }
+        building: { type: string, example: 学部棟 }
+        floor: { type: integer, example: 2 }
+        roomNumber: { type: string, example: "203" }
+        color: { $ref: "#/components/schemas/Color" }
+    Timetable:
+      type: object
+      required: [termId, entries]
+      properties:
+        termId: { $ref: "#/components/schemas/TermId" }
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/TimetableEntry" }
+
+    CreateEntryFromCatalog:
+      type: object
+      additionalProperties: false
+      required: [termId, catalogId]
+      properties:
+        termId: { $ref: "#/components/schemas/TermId" }
+        catalogId: { type: string }
+        color: { $ref: "#/components/schemas/Color" }
+        replace:
+          type: boolean
+          default: false
+          description: true なら同じコマの講義を消して登録する
+    CreateEntryManual:
+      type: object
+      additionalProperties: false
+      required: [termId, name, professor, day, period, building, floor, roomNumber]
+      properties:
+        termId: { $ref: "#/components/schemas/TermId" }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        professor: { type: string, maxLength: 100 }
+        day: { $ref: "#/components/schemas/Day" }
+        period: { $ref: "#/components/schemas/Period" }
+        building: { type: string, minLength: 1 }
+        floor: { type: integer }
+        roomNumber: { type: string, minLength: 1, maxLength: 20 }
+        color:
+          $ref: "#/components/schemas/Color"
+          description: 省略するとサーバーが 10 色から順に振る
+        replace: { type: boolean, default: false }
+    CreateEntryResult:
+      type: object
+      required: [entry, replaced]
+      properties:
+        entry: { $ref: "#/components/schemas/TimetableEntry" }
+        replaced:
+          oneOf:
+            - $ref: "#/components/schemas/TimetableEntry"
+            - type: "null"
+          description: replace で消した講義。置き換えなかったときは null
+    UpdateEntry:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        professor: { type: string, maxLength: 100 }
+        day: { $ref: "#/components/schemas/Day" }
+        period: { $ref: "#/components/schemas/Period" }
+        building: { type: string, minLength: 1 }
+        floor: { type: integer }
+        roomNumber: { type: string, minLength: 1, maxLength: 20 }
+        color: { $ref: "#/components/schemas/Color" }
+
+    LocalCourse:
+      type: object
+      description: 端末(IndexedDB)に保存していた講義。フロントの `Course` 型と同じ形
+      required: [id, name, professor, day, period, building, floor, roomNumber, color]
+      properties:
+        id: { type: string, example: c1731830000000 }
+        name: { type: string }
+        professor: { type: string }
+        day: { $ref: "#/components/schemas/Day" }
+        period: { $ref: "#/components/schemas/Period" }
+        building: { type: string }
+        floor: { type: integer }
+        roomNumber: { type: string }
+        color: { $ref: "#/components/schemas/Color" }
+    ImportRequest:
+      type: object
+      required: [termId, entries]
+      properties:
+        termId: { $ref: "#/components/schemas/TermId" }
+        entries:
+          type: array
+          maxItems: 25
+          items: { $ref: "#/components/schemas/LocalCourse" }
+    ImportResult:
+      type: object
+      required: [imported, skipped]
+      properties:
+        imported:
+          type: array
+          description: サーバーに登録した講義
+          items: { $ref: "#/components/schemas/TimetableEntry" }
+        skipped:
+          type: array
+          description: サーバーに同じコマの講義があったため移さなかった端末の講義
+          items: { $ref: "#/components/schemas/LocalCourse" }
