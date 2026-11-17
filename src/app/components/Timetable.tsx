@@ -1,4 +1,4 @@
-import { MapPin, Plus, Search, X } from "lucide-react";
+import { MapPin, Plus, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import type { Course } from "../types";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
@@ -45,16 +45,8 @@ export function Timetable({ courses, editMode, onToggleEditMode, onSelectCourse,
           </button>
         </div>
 
-        {/* 主な操作(授業の登録)は塗りつぶし、場所探しは薄い色にして役割の違いを見せる */}
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          <button
-            onClick={() => onOpenSearch()}
-            className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl"
-            style={{ backgroundColor: "#1967D2" }}
-          >
-            <Search size={15} color="white" aria-hidden="true" />
-            <span style={{ fontSize: 14, fontWeight: 700, color: "white" }}>授業を検索/登録する</span>
-          </button>
+        {/* 授業の登録は空きコマから開く */}
+        <div className="grid gap-2 mt-3">
           <button
             onClick={onOpenCampusSearch}
             className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl"
