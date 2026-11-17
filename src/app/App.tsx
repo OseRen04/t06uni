@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CheckCircle2 } from "lucide-react";
-import type { Course, Destination, NewCourse } from "./types";
+import type { Course, Destination, NewCourse, Semester } from "./types";
 import { Timetable } from "./components/Timetable";
 import { CampusMap } from "./components/CampusMap";
 import { FloorMap } from "./components/FloorMap";
@@ -20,16 +20,16 @@ const COLORS = [
 ];
 
 const INITIAL_COURSES: Course[] = [
-  { id:"c1",  name:"マーケティング・マネジメント", building:"学部棟",  floor:2, roomNumber:"203",  professor:"田中 教授",   period:1, day:0, color:"#F9A8D4" },
-  { id:"c2",  name:"経営学概論",                   building:"学部棟",  floor:3, roomNumber:"302",  professor:"佐藤 教授",   period:2, day:0, color:"#93C5FD" },
-  { id:"c3",  name:"情報処理入門",                  building:"研究棟A", floor:1, roomNumber:"105",  professor:"山田 准教授", period:1, day:1, color:"#86EFAC" },
-  { id:"c4",  name:"統計学",                        building:"学部棟",  floor:2, roomNumber:"201",  professor:"鈴木 教授",   period:3, day:1, color:"#FDE68A" },
-  { id:"c5",  name:"組織行動論",                    building:"学部棟",  floor:3, roomNumber:"304",  professor:"高橋 教授",   period:2, day:2, color:"#C4B5FD" },
-  { id:"c6",  name:"会計学基礎",                    building:"図書館",  floor:1, roomNumber:"L101", professor:"伊藤 教授",   period:4, day:2, color:"#FCA5A5" },
-  { id:"c7",  name:"ビジネス英語",                  building:"学部棟",  floor:1, roomNumber:"104",  professor:"Smith 講師", period:1, day:3, color:"#6EE7B7" },
-  { id:"c8",  name:"国際経済論",                    building:"研究棟B", floor:2, roomNumber:"205",  professor:"中村 教授",   period:3, day:3, color:"#FCA5A5" },
-  { id:"c9",  name:"データ分析",                    building:"研究棟A", floor:1, roomNumber:"103",  professor:"渡辺 准教授", period:2, day:4, color:"#93C5FD" },
-  { id:"c10", name:"経営戦略論",                    building:"学部棟",  floor:3, roomNumber:"301",  professor:"小林 教授",   period:4, day:4, color:"#FDE68A" },
+  { id:"c1",  name:"マーケティング・マネジメント", semester:"前期", building:"学部棟",  floor:2, roomNumber:"203",  professor:"田中 教授",   period:1, day:0, color:"#F9A8D4" },
+  { id:"c2",  name:"経営学概論",                   semester:"前期", building:"学部棟",  floor:3, roomNumber:"302",  professor:"佐藤 教授",   period:2, day:0, color:"#93C5FD" },
+  { id:"c3",  name:"情報処理入門",                  semester:"前期", building:"研究棟A", floor:1, roomNumber:"105",  professor:"山田 准教授", period:1, day:1, color:"#86EFAC" },
+  { id:"c4",  name:"統計学",                        semester:"前期", building:"学部棟",  floor:2, roomNumber:"201",  professor:"鈴木 教授",   period:3, day:1, color:"#FDE68A" },
+  { id:"c5",  name:"組織行動論",                    semester:"前期", building:"学部棟",  floor:3, roomNumber:"304",  professor:"高橋 教授",   period:2, day:2, color:"#C4B5FD" },
+  { id:"c6",  name:"会計学基礎",                    semester:"前期", building:"図書館",  floor:1, roomNumber:"L101", professor:"伊藤 教授",   period:4, day:2, color:"#FCA5A5" },
+  { id:"c7",  name:"ビジネス英語",                  semester:"前期", building:"学部棟",  floor:1, roomNumber:"104",  professor:"Smith 講師", period:1, day:3, color:"#6EE7B7" },
+  { id:"c8",  name:"国際経済論",                    semester:"前期", building:"研究棟B", floor:2, roomNumber:"205",  professor:"中村 教授",   period:3, day:3, color:"#FCA5A5" },
+  { id:"c9",  name:"データ分析",                    semester:"前期", building:"研究棟A", floor:1, roomNumber:"103",  professor:"渡辺 准教授", period:2, day:4, color:"#93C5FD" },
+  { id:"c10", name:"経営戦略論",                    semester:"前期", building:"学部棟",  floor:3, roomNumber:"301",  professor:"小林 教授",   period:4, day:4, color:"#FDE68A" },
 ];
 
 type Screen = "timetable" | "search" | "edit" | "campusSearch" | "campus" | "floor";
@@ -49,6 +49,7 @@ type Target = { destination: Destination; courseId?: string; from: Screen };
 
 export default function App() {
   const [courses, setCourses] = useState<Course[]>(INITIAL_COURSES);
+  const [semester, setSemester] = useState<Semester>("前期");
   const [target, setTarget] = useState<Target | null>(null);
   const [screen, setScreen] = useState<Screen>("timetable");
   const [editMode, setEditMode] = useState(false);
@@ -75,7 +76,7 @@ export default function App() {
 
   const addCourse = (data: NewCourse) => {
     const color = COLORS[courses.length % COLORS.length];
-    setCourses(p => [...p, { ...data, id: `c${Date.now()}`, color }]);
+    setCourses(p => [...p, { ...data, semester, id: `c${Date.now()}`, color }]);
   };
 
   const updateCourse = (id: string, data: NewCourse) =>
@@ -110,6 +111,7 @@ export default function App() {
 
   const course = target?.courseId ? courses.find(c => c.id === target.courseId) : undefined;
   const editing = editingId ? courses.find(c => c.id === editingId) : undefined;
+  const semesterCourses = courses.filter(c => c.semester === semester);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -151,7 +153,9 @@ export default function App() {
             {screen === "timetable" && (
               <Timetable
                 key="tt"
-                courses={courses}
+                courses={semesterCourses}
+                semester={semester}
+                onSemesterChange={setSemester}
                 editMode={editMode}
                 onToggleEditMode={() => setEditMode(e => !e)}
                 onSelectCourse={openCourse}
@@ -164,7 +168,7 @@ export default function App() {
             {screen === "search" && (
               <CourseSearchScreen
                 key="search"
-                existingCourses={courses}
+                existingCourses={semesterCourses}
                 initialDay={searchSlot.day}
                 initialPeriod={searchSlot.period}
                 onRegister={data => {
@@ -178,7 +182,7 @@ export default function App() {
             {screen === "edit" && editing && (
               <CourseEditScreen
                 key="edit"
-                existingCourses={courses}
+                existingCourses={editing ? courses.filter(c => c.semester === editing.semester) : []}
                 editing={editing}
                 onSubmit={data => {
                   updateCourse(editing.id, data);
