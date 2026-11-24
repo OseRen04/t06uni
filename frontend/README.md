@@ -98,12 +98,13 @@ npm run dev  # 開発サーバーを起動(Vite)
 
 ## Skillについて
 
-リポジトリのルートにある `.claude/skills/` に、Claude Code がドキュメント作成時に自動的に使うSkillを2つ用意している。
+リポジトリのルートにある `.claude/skills/` に、Claude Code がドキュメント作成時に使うSkillを用意している。HTML → PPTXはCodex向けの `.agents/skills/` からも利用できる。
 
 | Skill | 用途 |
 | --- | --- |
 | [concrete-writing](../.claude/skills/concrete-writing/SKILL.md) | 報告書やREADMEなどを書く際に「様々な」「適切に」のような抽象表現を検出し、数値・固有名詞を伴う具体的な表現に置き換える。 |
 | [md-to-pdf](../.claude/skills/md-to-pdf/SKILL.md) | Markdownドキュメントを headless Chrome でPDF化する。`scripts/md_to_pdf/run.sh` を使い、表紙・目次付きのA4 PDFを `docs/pdf/` に生成する。 |
+| [html-to-pptx](../.claude/skills/html-to-pptx/SKILL.md) | HTML/CSSスライドを編集可能なPowerPointに変換する。導入とCLIは [ルートREADME](../README.md)、調査結果と制約は [変換ドキュメント](../docs/html-to-pptx.md) を参照。 |
 
 ## 使用技術
 

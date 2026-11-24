@@ -8,3 +8,7 @@ dist/
 .env.*
 !.env.example
 !.env.sample
+.venv/
+__pycache__/
+*.pyc
+artifacts/
