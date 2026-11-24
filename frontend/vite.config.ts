@@ -34,6 +34,14 @@ export default defineConfig({
     },
   },
 
+  // 開発時は /api と /healthz を backend の API サーバー(http://localhost:8787)に転送する
+  server: {
+    proxy: {
+      '/api': 'http://localhost:8787',
+      '/healthz': 'http://localhost:8787',
+    },
+  },
+
   // File types to support raw imports. Never add .css, .tsx, or .ts files to this.
   assetsInclude: ['**/*.svg', '**/*.csv'],
 })

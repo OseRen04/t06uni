@@ -1,0 +1,39 @@
+# ローカル開発用の PostgreSQL(本番では使わない)
+#
+# 起動:   docker compose up -d
+# 状態:   docker compose ps          (STATUS が healthy なら接続できる)
+# 接続:   docker compose exec db psql -U campus_navi -d campus_navi
+# 停止:   docker compose down        (データは db-data ボリュームに残る)
+# 初期化: docker compose down -v     (データも消す)
+#
+# 接続文字列: postgres://campus_navi:campus_navi@localhost:5432/campus_navi
+# ポートやパスワードを変えるときは、リポジトリ直下の .env に POSTGRES_PORT・POSTGRES_PASSWORD を書く
+
+# フォルダ名に関係なく、コンテナ・ボリュームの名前を campus-navi-… にそろえる
+name: campus-navi
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: campus-navi-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: campus_navi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_navi}
+      POSTGRES_DB: campus_navi
+      # 学期の判定(日本時間の今日)と合わせるため、DB の時刻も日本時間にする
+      TZ: Asia/Tokyo
+      PGTZ: Asia/Tokyo
+    ports:
+      # 同じ PC からだけ接続できるようにする(同じネットワークの他の端末からは接続できない)
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus_navi -d campus_navi"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
