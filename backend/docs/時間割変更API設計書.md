@@ -2,7 +2,7 @@
 
 ## 1. 概要
 
-ログイン中の利用者が所有する時間割エントリを部分更新する。「講義を編集」画面で変更する講義名、担当教員、曜日、時限、建物、階数、教室番号を受け付ける。他の利用者のエントリは存在しない場合と同じ `404` で扱う。
+ログイン中の利用者が所有する時間割エントリを部分更新する。「講義を編集」画面で変更する講義名、担当教員、曜日、時限、建物、階数、教室番号、色を受け付ける。契約は [OpenAPI](openapi.yaml) と [PR #54](https://github.com/hs-shimadai-sisuso-t06/t06-/pull/54) に従う。
 
 ## 2. エンドポイント
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | `Accept` | `application/json` | JSON 応答を要求する |
 | `Content-Type` | `application/json` | JSON ボディを送る |
-| `Authorization` | API 共通認証仕様に従う | 認証方式・トークン形式は要確認 |
+| `X-Dev-User-Id` | 利用者 ID | 開発・テストで使用する仮認証。[ログイン API 設計](ログインAPI設計書.md)を参照 |
 
 ### パスパラメーター
 
@@ -28,17 +28,18 @@
 
 ### ボディ
 
-更新するフィールドだけを指定する。少なくとも 1 フィールドが必要で、省略したフィールドは変更しない。
+更新するフィールドを 1 つ以上指定する。省略したフィールドの値を維持する。次の表にないフィールドを指定すると `400` を返す。
 
 | フィールド | 型 | 必須 | 備考 |
 |---|---|---|---|
-| `name` | string | いいえ | 講義名。空文字不可 |
-| `professor` | string | いいえ | 担当教員。空文字可 |
+| `name` | string | いいえ | 講義名。前後の空白を取り除いた後に 1〜100 文字 |
+| `professor` | string | いいえ | 担当教員。前後の空白を取り除いた後に 100 文字まで。空文字可 |
 | `day` | integer | いいえ | 曜日。`0`=月曜〜`4`=金曜 |
 | `period` | integer | いいえ | 時限。`1`〜`5` |
-| `building` | string | いいえ | 建物名 |
+| `building` | string | いいえ | 建物名。前後の空白を取り除いた後に 1 文字以上 |
 | `floor` | integer | いいえ | 階数 |
-| `roomNumber` | string | いいえ | 教室番号。空文字不可 |
+| `roomNumber` | string | いいえ | 教室番号。前後の空白を取り除いた後に 1〜20 文字 |
+| `color` | string | いいえ | `#RRGGBB` 形式 |
 
 リクエスト例:
 
@@ -46,7 +47,7 @@
 PATCH /api/v1/me/timetable/entries/entry-001 HTTP/1.1
 Content-Type: application/json
 Accept: application/json
-Authorization: Bearer <access-token>
+X-Dev-User-Id: taro
 
 {
   "day": 2,
@@ -59,37 +60,42 @@ Authorization: Bearer <access-token>
 
 | フィールド | 型 | 備考 |
 |---|---|---|
-| `entry` | object | 更新後のエントリ |
-| `entry.id` | string | エントリ ID |
-| `entry.termId` | string | 学期 ID |
-| `entry.catalogId` | string \| null | 授業一覧 ID。自由入力の場合は `null` |
-| `entry.name` | string | 講義名 |
-| `entry.professor` | string | 担当教員 |
-| `entry.day` | integer | 曜日。`0`〜`4` |
-| `entry.period` | integer | 時限。`1`〜`5` |
-| `entry.building` | string | 建物名 |
-| `entry.floor` | integer | 階数 |
-| `entry.roomNumber` | string | 教室番号 |
-| `entry.color` | string | `#RRGGBB` 形式 |
+| `id` | string | エントリ ID |
+| `termId` | string | 学期 ID |
+| `catalogId` | string \| null | 授業一覧 ID。自由入力の場合は `null` |
+| `name` | string | 講義名 |
+| `professor` | string | 担当教員 |
+| `day` | integer | 曜日。`0`〜`4` |
+| `period` | integer | 時限。`1`〜`5` |
+| `building` | string | 建物名 |
+| `floor` | integer | 階数 |
+| `roomNumber` | string | 教室番号 |
+| `color` | string | `#RRGGBB` 形式 |
 
 `200 OK` の例:
 
 ```json
 {
-  "entry": {
-    "id": "entry-001",
-    "termId": "2026-spring",
-    "catalogId": "catalog-001",
-    "name": "情報処理入門",
-    "professor": "山田 准教授",
-    "day": 2,
-    "period": 3,
-    "building": "研究棟A",
-    "floor": 1,
-    "roomNumber": "201",
-    "color": "#F9A8D4"
-  }
+  "id": "entry-001",
+  "termId": "2026-1",
+  "catalogId": "catalog-001",
+  "name": "情報処理入門",
+  "professor": "山田 准教授",
+  "day": 2,
+  "period": 3,
+  "building": "研究棟A",
+  "floor": 1,
+  "roomNumber": "201",
+  "color": "#F9A8D4"
 }
 ```
 
-別エントリが同一学期・曜日・時限を使用中の場合、変更せず `409 Conflict` と `details.conflictingEntryId` を返す。対象 ID が存在しない、または別利用者の所有である場合は `404 Not Found`。入力値不正は `400 Bad Request`。エラー JSON の共通形式は要確認。
+エラー形式は[共通仕様](API共通仕様設計書.md)に従う。
+
+| HTTP | コード | 条件 |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | 入力・開発用 ID が不正、または変更項目がない |
+| 401 | `UNAUTHENTICATED` | 利用者を特定できない |
+| 404 | `NOT_FOUND` | 対象 ID が存在しない、または別の利用者のエントリ |
+| 409 | `SLOT_OCCUPIED` | 更新先のコマを同一利用者の別エントリが使用中。変更せず `details.conflictingEntryId` を返す |
+| 500 | `INTERNAL` | サーバーで変更に失敗した |

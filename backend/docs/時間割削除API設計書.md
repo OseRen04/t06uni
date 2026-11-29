@@ -16,7 +16,7 @@
 
 | ヘッダー | 値 | 備考 |
 |---|---|---|
-| `Authorization` | API 共通認証仕様に従う | 認証方式・トークン形式は要確認 |
+| `X-Dev-User-Id` | 利用者 ID | 開発・テストで使用する仮認証。[ログイン API 設計](ログインAPI設計書.md)を参照 |
 
 ### パスパラメーター
 
@@ -30,18 +30,20 @@
 
 ```http
 DELETE /api/v1/me/timetable/entries/entry-001 HTTP/1.1
-Authorization: Bearer <access-token>
+X-Dev-User-Id: taro
 ```
 
 ## 4. レスポンス
 
 成功時は `204 No Content` を返し、レスポンスボディは空とする。
 
-| HTTP ステータス | 内容 |
-|---|---|
-| `204 No Content` | エントリを削除した |
-| `401 Unauthorized` | 認証情報がない、または無効 |
-| `404 Not Found` | エントリが存在しない、または別利用者の所有である |
+| HTTP | コード | 条件 |
+|---|---|---|
+| 204 | なし | エントリを削除した |
+| 400 | `VALIDATION_FAILED` | 開発用 ID の形式が不正 |
+| 401 | `UNAUTHENTICATED` | 利用者を特定できない |
+| 404 | `NOT_FOUND` | エントリが存在しない、または別利用者の所有である |
+| 500 | `INTERNAL` | サーバーで削除に失敗した |
 
 `204 No Content` の例:
 
@@ -49,4 +51,4 @@ Authorization: Bearer <access-token>
 HTTP/1.1 204 No Content
 ```
 
-エラー JSON の共通形式は API 共通仕様の確認が必要。
+エラー形式は[共通仕様](API共通仕様設計書.md)に従う。削除後に同じ ID で再送した場合は `404 NOT_FOUND` を返す。
