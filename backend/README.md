@@ -26,6 +26,19 @@ npm run dev:api            # http://localhost:8787(ファイルを保存する�
 npm run dev                # フロント http://localhost:5173(/api と /healthz は 8787 に転送)
 ```
 
+## Geoapify API キー(連携実装後)
+
+Geoapify Routing API の連携実装後、API キーはバックエンドの環境変数 `GEOAPIFY_API_KEY` として渡す。キーをソースコードやフロントエンドの環境変数に書かない。
+
+ローカル開発では、バックエンドを起動する PowerShell ターミナルで次を実行する。
+
+```powershell
+$env:GEOAPIFY_API_KEY = "取得したキー"
+npm run dev:api
+```
+
+環境変数はその PowerShell セッションでのみ有効。新しいターミナルを開いたときは、バックエンド起動前に再設定する。Geoapify 連携は未実装のため、設定しただけでは現在の API サーバーはキーを読み込まない。
+
 ## 仮のログイン
 
 ログインの方式(#11・#19)が決まるまで、開発中は `X-Dev-User-Id` ヘッダーで利用者を指定する。初めての ID はその場で利用者が作られる。

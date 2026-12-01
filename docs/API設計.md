@@ -24,12 +24,20 @@ PR #54 の判断に合わせ、設計書に差がある場合は OpenAPI の契�
 
 一方、Issue #13・#28・#29 には Cloudflare Workers + D1 で一部 API を手動公開した経緯がある。PR #55 は D1 側のテーブル設計で、PR #54 と異なる運用構成を対象にしている。[構成の差とリリース条件](本番デプロイ設計.md)
 
+## 位置情報と徒歩経路
+
+- React フロントエンドはブラウザーの Geolocation API で現在地を取得する。位置情報の監視は地図画面を開いている間だけ行い、画面を閉じたら停止する。位置情報は保存しない。HTTPS または `localhost` で利用する。
+- 徒歩経路は Geoapify Routing API の `mode=walk` で取得する。React から Geoapify を直接呼ばず、バックエンドに候補 `POST /api/v1/routes/walking` を設けて中継する。リクエストには現在地の緯度・経度と目的棟 ID を渡し、バックエンドは棟 ID に対応する入口座標と Geoapify API キーを使う。API キーはサーバー環境変数に置き、`VITE_` 変数やブラウザーへ渡すレスポンスには含めない。ローカルでのキー設定手順は[バックエンド README](../backend/README.md)を参照する。
+- 経路応答には Geoapify が返す経路形状、距離、所要時間を含める。GPS 拒否・非対応・範囲外では、確定した正門座標を起点にする。API キー設定名、経路 API の正式な入出力、エラー応答は、実装前に OpenAPI へ追加する。
+- この経路 API は未実装である。位置情報と地図の詳細は[地図・位置情報設計](../frontend/docs/地図・位置情報設計.md)を参照する。Geoapify の仕様は[Routing API](https://apidocs.geoapify.com/docs/routing/)を参照する。
+
 ## チームで決める事項
 
 | 事項 | 確認済みの根拠と設計上の扱い | 確認先 |
 | --- | --- | --- |
 | 本番実行基盤・費用上限 | Issue #28 の Workers + D1 と、PR #54 の Node.js + PostgreSQL を照合する。全 API のリリース先、フロントの配信先、予算と運用担当を一緒に決める。 | インフラ担当・チーム代表 [#28](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/28) |
 | 認証方式とセッション | 大学の Google アカウント案と匿名 ID＋引き継ぎコード案を比較する。OpenAPI のセッション Cookie は仮仕様。フロントのログイン入口、復帰先、認証情報の受け渡しは本番オリジンと合わせて決める。 | フロント・バックエンド・インフラ担当 [#11](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/11)・[#19](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/19) |
+| Geoapify 経路表示 | 現在のキャンパスマップは地理座標に結び付いていない模式 SVG。Geoapify の経路形状を正確に重ねるには、SVG の地理座標較正または地図タイル表示への切替が必要。表示方式と Geoapify キーの本番管理先を実装前に決める。 | フロント・バックエンド・インフラ担当 |
 | 実シラバスの調達 | 提供元、提供形式と更新時期を決め、CSV への列対応と取込単位を確認する。 | データ担当・シラバス提供元 [#26](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/26) |
 | フロア案内の対象と座標 | 104 講義室の 3 段階を確認の基準にする。追加撮影する教室数、写真の公開先、フロア図と `position` の基準を決める。 | 地図・データ担当 [#25](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/25) |
 | 移行後の端末データ | ログイン直後の移行と重複スキップを設計済み。移行後の IndexedDB の保持期間・削除方針を確認する。 | フロント・データ担当 [#22](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/22) |
