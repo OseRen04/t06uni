@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const hosted = process.env.VERCEL === '1' || process.env.CAMPUS_HOSTED === '1'
 const frontendRoot = fileURLToPath(new URL('.', import.meta.url))
 
 function figmaAssetResolver() {
@@ -22,7 +23,7 @@ function figmaAssetResolver() {
 export default defineConfig({
   root: frontendRoot,
   define: {
-    __CAMPUS_HOSTED__: process.env.VERCEL === '1' || process.env.CAMPUS_HOSTED === '1',
+    __CAMPUS_HOSTED__: hosted,
   },
   plugins: [
     figmaAssetResolver(),
@@ -50,7 +51,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['*.{html,js}', 'assets/**/*'],
-        // Control the first visit as soon as caching completes. Updates wait for older tabs to close.
+        // 公開版は旧タブが開いていても更新し、次の画面読み込みで新しい検索を使う。
+        skipWaiting: hosted,
         clientsClaim: true,
         navigateFallbackDenylist: [/^\/(?:api|healthz)(?:[/?]|$)/],
       },
