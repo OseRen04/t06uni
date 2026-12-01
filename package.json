@@ -18,5 +18,8 @@
     "overrides": {
       "vite": "6.3.5"
     }
+  },
+  "dependencies": {
+    "@vercel/functions": "3.12.0"
   }
 }

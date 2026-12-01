@@ -2,7 +2,10 @@
 
 export type AppEnv = "development" | "test" | "production";
 
-const appEnv = (process.env.APP_ENV ?? "development") as AppEnv;
+const hostedOnVercel = process.env.VERCEL === "1" && process.env.VERCEL_ENV !== "development";
+const appEnv = (hostedOnVercel
+  ? "production"
+  : process.env.APP_ENV ?? (process.env.NODE_ENV === "production" ? "production" : "development")) as AppEnv;
 if (!["development", "test", "production"].includes(appEnv)) {
   throw new Error(`APP_ENV は development / test / production のどれかにしてください(今の値: ${appEnv})`);
 }

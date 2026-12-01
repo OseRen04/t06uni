@@ -1,13 +1,13 @@
 import { MapPin, Plus, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import type { Course } from "../types";
+import type { Course, Semester } from "../types";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
 import { DAYS, PERIODS, formatDay, formatRoom, formatSlot } from "../lib/schedule";
 
 type Props = {
   courses: Course[];
-  term: "前期" | "後期";
-  onToggleTerm: () => void;
+  semester: Semester;
+  onSemesterChange: (semester: Semester) => void;
   editMode: boolean;
   onToggleEditMode: () => void;
   onSelectCourse: (c: Course) => void;
@@ -17,8 +17,9 @@ type Props = {
   onDeleteCourse: (c: Course) => void;                     // 確認ダイアログを開く(削除そのものは確認後)
 };
 
-export function Timetable({ courses, term, onToggleTerm, editMode, onToggleEditMode, onSelectCourse, onOpenSearch, onOpenCampusSearch, onEditCourse, onDeleteCourse }: Props) {
+export function Timetable({ courses, semester, onSemesterChange, editMode, onToggleEditMode, onSelectCourse, onOpenSearch, onOpenCampusSearch, onEditCourse, onDeleteCourse }: Props) {
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
+  const nextSemester = semester === "前期" ? "後期" : "前期";
   const getCourse = (day: number, period: number) =>
     courses.find(c => c.day === day && c.period === period);
 
@@ -28,40 +29,39 @@ export function Timetable({ courses, term, onToggleTerm, editMode, onToggleEditM
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
     >
       {/* Header */}
-      <div className="bg-white pt-12 pb-3 px-4" style={{ boxShadow: "0 1px 0 #E8EAED" }}>
-        <div className="flex items-center justify-between">
+      <div className="grid grid-cols-2 gap-x-2 bg-white pt-12 pb-3 px-4" style={{ boxShadow: "0 1px 0 #E8EAED" }}>
+        <div className="col-span-2 flex items-center justify-between">
           <div>
             <h1 ref={headingRef} tabIndex={-1} data-focus-fallback style={{ fontSize: 20, fontWeight: 700, color: "#202124" }}>時間割</h1>
-            <p aria-live="polite" style={{ fontSize: 12, color: "#5F6368" }}>2026年度 {term}</p>
+            <p aria-live="polite" style={{ fontSize: 12, color: "#5F6368" }}>2026年度 {semester}</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleTerm}
-              className="px-3 py-2 rounded-xl text-sm font-bold bg-[#E8F0FE] text-[#1967D2]"
-            >
-              {term === "前期" ? "後期に切り替え" : "前期に切り替え"}
-            </button>
-            <button
-              onClick={onToggleEditMode}
-              className="px-4 py-2 rounded-xl"
-              style={{
-                fontSize: 14, fontWeight: 700,
-                backgroundColor: editMode ? "#C5221F" : "#F1F3F4",
-                color: editMode ? "white" : "#3C4043",
-              }}
-            >
-              {editMode ? "削除を終える" : "削除"}
-            </button>
-          </div>
+          <button
+            onClick={onToggleEditMode}
+            className="px-4 py-2 rounded-xl"
+            style={{
+              fontSize: 14, fontWeight: 700,
+              backgroundColor: editMode ? "#C5221F" : "#F1F3F4",
+              color: editMode ? "white" : "#3C4043",
+            }}
+          >
+            {editMode ? "完了" : "削除・編集"}
+          </button>
         </div>
+        <button
+          type="button"
+          onClick={() => onSemesterChange(nextSemester)}
+          className="mt-3 rounded-xl px-3 py-2 text-sm font-bold bg-[#E8F0FE] text-[#1967D2]"
+          style={{ minHeight: 44 }}
+        >
+          {nextSemester}に切り替え
+        </button>
 
         {/* 授業の登録は空きコマから開く */}
         <div className="grid gap-2 mt-3">
           <button
             onClick={onOpenCampusSearch}
             className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl"
-            style={{ backgroundColor: "#E8F0FE" }}
+            style={{ backgroundColor: "#E8F0FE", minHeight: 44 }}
           >
             <MapPin size={15} color="#1967D2" aria-hidden="true" />
             <span style={{ fontSize: 14, fontWeight: 700, color: "#1967D2" }}>教室・棟を探す</span>
@@ -70,8 +70,8 @@ export function Timetable({ courses, term, onToggleTerm, editMode, onToggleEditM
 
         {/* 編集モード中であることと、できる操作を文字で伝える(色だけに頼らない) */}
         {editMode && (
-          <p className="mt-2 px-3 py-2 rounded-lg" style={{ fontSize: 13, color: "#A50E0E", backgroundColor: "#FCE8E6" }} role="status">
-            削除モード:講義の右上の×で削除できます(講義をタップすると内容を変更できます)
+          <p className="col-span-2 mt-2 px-3 py-2 rounded-lg" style={{ fontSize: 13, color: "#A50E0E", backgroundColor: "#FCE8E6" }} role="status">
+            削除・編集モード:講義の右上の×で削除、講義をタップして内容を変更できます
           </p>
         )}
       </div>
@@ -124,11 +124,11 @@ export function Timetable({ courses, term, onToggleTerm, editMode, onToggleEditM
                           }}
                           aria-label={`${c.name} ${c.building} ${c.floor}F ${formatRoom(c.roomNumber)}。${editMode ? "内容を変更する" : "キャンパスマップで道順を見る"}`}
                         >
-                          <span style={{ fontSize: 11, fontWeight: 700, color: "#1F2937", wordBreak: "break-all", lineHeight: 1.3 }}>
-                            {c.name}
-                          </span>
-                          <span className="block" style={{ fontSize: 10, color: "#1F2937", lineHeight: 1.3 }}>
+                          <span className="block" style={{ fontSize: 10, fontWeight: 800, color: "#1F2937", wordBreak: "break-all", lineHeight: 1.25 }}>
                             {c.building} {c.floor}F<br />{formatRoom(c.roomNumber)}
+                          </span>
+                          <span className="block" style={{ fontSize: 9, color: "#1F2937", wordBreak: "break-all", lineHeight: 1.2 }}>
+                            {c.name}
                           </span>
                         </motion.button>
 

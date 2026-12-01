@@ -1,6 +1,9 @@
+export type Semester = "前期" | "後期";
+
 export type Course = {
   id: string;
   name: string;
+  semester: Semester;
   building: string;
   floor: number;
   roomNumber: string;
@@ -10,7 +13,7 @@ export type Course = {
   color: string;
 };
 
-export type NewCourse = Omit<Course, "id" | "color">;
+export type NewCourse = Omit<Course, "id" | "color" | "semester">;
 
 // キャンパスマップ・フロアマップの行き先。
 // 時間割の講義から開くときも、キャンパス自由検索から開くときもこの形で渡す
