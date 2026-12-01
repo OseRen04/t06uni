@@ -24,10 +24,12 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
   const [query, setQuery] = useState(initialQuery);
   // 「検索」を押した時点の語。押すまでは結果を出さない
   const [submitted, setSubmitted] = useState(initialQuery);
+  const [searchAttempt, setSearchAttempt] = useState(0);
 
   const search = (q = query) => {
     setQuery(q);
     setSubmitted(q);
+    setSearchAttempt(attempt => attempt + 1);
     onSearch(q);
   };
 
@@ -123,7 +125,8 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
               </h2>
 
               {Array.from(new Set(g.rooms.map(p => p.floor))).sort((a, b) => (a ?? 0) - (b ?? 0)).map(floor => (
-                <details key={`${g.building}-${floor}`} className="border-b border-gray-200">
+                // 検索のたびに階を開き直し、結果の表示後は手動で開閉できるようにする。
+                <details key={`${g.building}-${floor}-${searchAttempt}`} open={tokens.length > 0} className="border-b border-gray-200">
                   <summary className="px-5 py-3 cursor-pointer" style={{ fontSize: 15, fontWeight: 700, color: "#3C4043", minHeight: 44 }}>
                     {floor === undefined ? "階不明" : `${floor}F`}（{g.rooms.filter(p => p.floor === floor).length}教室）
                   </summary>
