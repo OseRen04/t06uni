@@ -21,6 +21,9 @@ function figmaAssetResolver() {
 
 export default defineConfig({
   root: frontendRoot,
+  define: {
+    __CAMPUS_HOSTED__: process.env.VERCEL === '1' || process.env.CAMPUS_HOSTED === '1',
+  },
   plugins: [
     figmaAssetResolver(),
     // The React and Tailwind plugins are both required for Make, even if

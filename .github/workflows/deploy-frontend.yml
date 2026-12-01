@@ -23,6 +23,7 @@ jobs:
     env:
       VERCEL_ORG_ID: team_PDUs5Y09IwH9hkhKRC2Dwg3r
       VERCEL_PROJECT_ID: prj_KzSqMjhgIssHsu6CuwCUMi3Wce2U
+      CAMPUS_HOSTED: '1'
       VERCEL_TELEMETRY_DISABLED: '1'
       VERCEL_BACKEND_ENABLED: ${{ vars.VERCEL_BACKEND_ENABLED == 'true' }}
 

@@ -606,21 +606,27 @@ components:
 
     Building:
       type: object
-      description: 棟。地図の表示情報はフロントの `CampusBuilding` と同じ形(座標は地図 SVG の viewBox 0 0 390 560)
+      description: 棟。地図の表示情報はフロントの `CampusBuilding` と同じ形(座標は地図 SVG の viewBox 0 0 390 560)。地図が未登録の棟では座標と入口・接続点はすべて null。
       required: [id, order, x, y, w, h, labelX, labelY, pinX, pinY, door, access, hasClassrooms]
       properties:
         id: { type: string, example: 学部棟 }
         order: { type: integer, minimum: 0, description: 表示順 }
-        x: { type: number }
-        y: { type: number }
-        w: { type: number }
-        h: { type: number }
-        labelX: { type: number }
-        labelY: { type: number }
-        pinX: { type: number }
-        pinY: { type: number }
-        door: { $ref: "#/components/schemas/Point" }
-        access: { $ref: "#/components/schemas/Point" }
+        x: { type: [number, "null"] }
+        y: { type: [number, "null"] }
+        w: { type: [number, "null"] }
+        h: { type: [number, "null"] }
+        labelX: { type: [number, "null"] }
+        labelY: { type: [number, "null"] }
+        pinX: { type: [number, "null"] }
+        pinY: { type: [number, "null"] }
+        door:
+          oneOf:
+            - $ref: "#/components/schemas/Point"
+            - type: "null"
+        access:
+          oneOf:
+            - $ref: "#/components/schemas/Point"
+            - type: "null"
         hasClassrooms:
           type: boolean
           description: 講義の登録先として選べる棟か(食堂・学生会館は false)
@@ -639,7 +645,7 @@ components:
       properties:
         id: { type: string, example: room_0001 }
         buildingId: { type: string, example: 学部棟 }
-        floor: { type: integer, example: 1 }
+        floor: { type: [integer, "null"], example: 1 }
         roomNumber: { type: string, example: "104", description: 例 104、L101、アリーナ }
     RoomList:
       type: object
@@ -662,7 +668,7 @@ components:
         day: { $ref: "#/components/schemas/Day" }
         period: { $ref: "#/components/schemas/Period" }
         building: { type: string, example: 学部棟 }
-        floor: { type: integer, example: 1 }
+        floor: { type: [integer, "null"], example: 1 }
         roomNumber: { type: string, example: "109" }
     CatalogCourseList:
       type: object
@@ -697,7 +703,7 @@ components:
           example: room_0040
         title: { type: string, example: 103号室, description: 数字・英字の教室番号は「○○号室」、それ以外はそのまま }
         buildingId: { type: string, example: 研究棟A }
-        floor: { type: integer, example: 1 }
+        floor: { type: [integer, "null"], example: 1 }
         roomNumber: { type: string, example: "103" }
         usedBy:
           type: array
@@ -785,7 +791,7 @@ components:
         day: { $ref: "#/components/schemas/Day" }
         period: { $ref: "#/components/schemas/Period" }
         building: { type: string, example: 学部棟 }
-        floor: { type: integer, example: 2 }
+        floor: { type: [integer, "null"], example: 2 }
         roomNumber: { type: string, example: "203" }
         color: { $ref: "#/components/schemas/Color" }
     Timetable:
@@ -820,7 +826,7 @@ components:
         day: { $ref: "#/components/schemas/Day" }
         period: { $ref: "#/components/schemas/Period" }
         building: { type: string, minLength: 1 }
-        floor: { type: integer }
+        floor: { type: [integer, "null"] }
         roomNumber: { type: string, minLength: 1, maxLength: 20 }
         color:
           $ref: "#/components/schemas/Color"
@@ -846,7 +852,7 @@ components:
         day: { $ref: "#/components/schemas/Day" }
         period: { $ref: "#/components/schemas/Period" }
         building: { type: string, minLength: 1 }
-        floor: { type: integer }
+        floor: { type: [integer, "null"] }
         roomNumber: { type: string, minLength: 1, maxLength: 20 }
         color: { $ref: "#/components/schemas/Color" }
 
@@ -861,7 +867,7 @@ components:
         day: { $ref: "#/components/schemas/Day" }
         period: { $ref: "#/components/schemas/Period" }
         building: { type: string }
-        floor: { type: integer }
+        floor: { type: [integer, "null"] }
         roomNumber: { type: string }
         color: { $ref: "#/components/schemas/Color" }
     ImportRequest:

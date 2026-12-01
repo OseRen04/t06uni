@@ -2,7 +2,7 @@ import { MapPin, Plus, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import type { Course, Semester } from "../types";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
-import { DAYS, PERIODS, formatDay, formatRoom, formatSlot } from "../lib/schedule";
+import { DAYS, PERIODS, formatDay, formatFloor, formatRoom, formatSlot } from "../lib/schedule";
 
 type Props = {
   courses: Course[];
@@ -122,10 +122,10 @@ export function Timetable({ courses, semester, onSemesterChange, editMode, onTog
                             border: "1.5px solid rgba(255,255,255,0.7)",
                             boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
                           }}
-                          aria-label={`${c.name} ${c.building} ${c.floor}F ${formatRoom(c.roomNumber)}。${editMode ? "内容を変更する" : "キャンパスマップで道順を見る"}`}
+                          aria-label={`${c.name} ${c.building} ${formatFloor(c.floor)} ${formatRoom(c.roomNumber)}。${editMode ? "内容を変更する" : "キャンパスマップで道順を見る"}`}
                         >
                           <span className="block" style={{ fontSize: 10, fontWeight: 800, color: "#1F2937", wordBreak: "break-all", lineHeight: 1.25 }}>
-                            {c.building} {c.floor}F<br />{formatRoom(c.roomNumber)}
+                            {c.building} {formatFloor(c.floor)}<br />{formatRoom(c.roomNumber)}
                           </span>
                           <span className="block" style={{ fontSize: 9, color: "#1F2937", wordBreak: "break-all", lineHeight: 1.2 }}>
                             {c.name}

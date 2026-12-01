@@ -20,7 +20,7 @@ export const Period = z.number({ message: "時限は 1〜5 の整数で指定し
 export const TermId = z.string({ message: "学期 ID を指定してください" })
   .regex(/^\d{4}-[12]$/, "学期 ID は 2026-1 のような形で指定してください");
 export const Color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "色は #RRGGBB の形で指定してください");
-export const Floor = z.number({ message: "階は整数で指定してください" }).int("階は整数で指定してください");
+export const Floor = z.number({ message: "階は整数で指定してください" }).int("階は整数で指定してください").nullable();
 
 const LimitQuery = intString("limit は 1〜200 の整数で指定してください").pipe(
   z.number().int().min(1, "limit は 1〜200 で指定してください").max(200, "limit は 1〜200 で指定してください"),

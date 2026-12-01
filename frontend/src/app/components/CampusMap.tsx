@@ -7,7 +7,7 @@ import {
 } from "../data/campus";
 import { useCampusLocation } from "../hooks/useCampusLocation";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
-import { formatRoom, formatSlotWithTime } from "../lib/schedule";
+import { formatFloor, formatRoom, formatSlotWithTime } from "../lib/schedule";
 
 const TREES = [
   [44,44],[76,60],[312,36],[342,56],[362,42],
@@ -88,13 +88,13 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
   const usingGps = location.status === "ok" && location.point !== null;
   const start = usingGps ? location.point! : GATE;
   const route = useMemo(() => (bld ? findRoute(start, bld) : null), [bld, start.x, start.y]);
-  const walkText = route ? String(walkMinutes(route)) : "?";
+  const walkText = route ? `徒歩約${walkMinutes(route)}分` : "地図の座標は未登録です";
 
   // 講義から開いたときは講義名、キャンパス自由検索から開いたときは教室名か棟名を見出しにする
   const title = course ? course.name : destination.roomNumber ? formatRoom(destination.roomNumber) : destination.building;
   // 教室名が見出しになっているとき(キャンパス自由検索から開いたとき)は、ここでは階だけを出す
   const roomText = [
-    destination.floor !== undefined ? `${destination.floor}F` : "",
+    destination.floor !== undefined ? formatFloor(destination.floor) : "",
     course && destination.roomNumber ? formatRoom(destination.roomNumber) : "",
   ].filter(Boolean).join("　");
 
@@ -157,7 +157,7 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
           preserveAspectRatio="xMidYMid slice"
           style={{ pointerEvents: "none" }}
           role="img" focusable="false"
-          aria-label={`キャンパスマップ。ドラッグして地図を移動できます。${usingGps ? "現在地" : "正門"}から${destination.building}の入口までの道順を青い線で示しています。徒歩約${walkText}分。北は上です。`}
+          aria-label={`キャンパスマップ。ドラッグして地図を移動できます。${destination.building}。${walkText}。北は上です。`}
         >
 
           {/* Base ground */}
@@ -315,7 +315,7 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
           <div className="flex items-center gap-4 mt-2.5 pt-2.5" style={{ borderTop: "1px solid #E8EAED" }}>
             <div className="flex items-center gap-1.5">
               <Footprints size={14} color="#1967D2" aria-hidden="true" />
-              <span style={{ fontSize: 12, color: "#1967D2", fontWeight: 600 }}>徒歩{walkText}分</span>
+              <span style={{ fontSize: 12, color: "#1967D2", fontWeight: 600 }}>{walkText}</span>
             </div>
             {course && (
               <div className="flex items-center gap-1.5">

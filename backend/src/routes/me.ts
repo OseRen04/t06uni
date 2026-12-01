@@ -22,7 +22,7 @@ const DAYS = ["月", "火", "水", "木", "金"];
 
 export type Entry = {
   id: string; termId: string; catalogId: string | null; name: string; professor: string;
-  day: number; period: number; building: string; floor: number; roomNumber: string; color: string;
+  day: number; period: number; building: string; floor: number | null; roomNumber: string; color: string;
 };
 
 const ENTRY_COLUMNS = `id, term_id AS "termId", catalog_id AS "catalogId", name, professor, day, period,
@@ -134,7 +134,7 @@ me.post("/timetable/entries", async c => {
   if ("catalogId" in body) {
     const { rows } = await pool.query<{
       term_id: string; name: string; professor: string; day: number; period: number;
-      building: string; floor: number; room_number: string;
+      building: string; floor: number | null; room_number: string;
     }>(
       `SELECT c.term_id, c.name, c.professor, c.day, c.period, r.building_id AS building, r.floor, r.room_number
        FROM catalog_courses c JOIN rooms r ON r.id = c.room_id WHERE c.id = $1`,

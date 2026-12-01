@@ -10,7 +10,7 @@ export type Place = {
   key: string;
   title: string;        // 例: 「104号室」「学部棟」
   building: string;
-  floor?: number;       // 棟そのものは undefined
+  floor?: number | null;       // 棟そのものは undefined
   roomNumber?: string;
 };
 

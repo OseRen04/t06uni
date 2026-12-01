@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { Plus, Search, User } from "lucide-react";
-import type { Course, NewCourse } from "../types";
+import { hosted } from "../data/hosted";
+import { usePublicList } from "../hooks/usePublicList";
+import type { Course, NewCourse, Semester } from "../types";
 import { CATALOG } from "../data/catalog";
 import { generateMockCourses, type SearchCriteria } from "../data/mockCourses";
 import { DAYS, PERIODS, formatDay, formatLocation, formatPeriod, formatPeriodTime, formatSlot } from "../lib/schedule";
@@ -14,6 +16,7 @@ const MIN_RESULTS = 3;
 
 type Props = {
   existingCourses: Course[];
+  semester: Semester;
   initialDay?: number;     // 時間割の空きコマから開いたときは、その曜日・時限で絞り込んでおく
   initialPeriod?: number;
   onRegister: (data: NewCourse) => void;
@@ -24,7 +27,7 @@ type Props = {
 type SlotGroup = { day: number; period: number; courses: NewCourse[]; occupant?: Course };
 
 // 授業登録検索の画面:授業名・曜日・何コマ・教員名で授業一覧を絞り込み、結果からそのまま登録する
-export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod, onRegister, onBack }: Props) {
+export function CourseSearchScreen({ existingCourses, semester, initialDay, initialPeriod, onRegister, onBack }: Props) {
   const [name, setName] = useState("");
   const [day, setDay] = useState<number | null>(initialDay ?? null);
   const [period, setPeriod] = useState<number | null>(initialPeriod ?? null);
@@ -39,7 +42,13 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
   const search = () => setSubmitted({ name, professor, day, period });
   const clearAll = () => { setName(""); setDay(null); setPeriod(null); setProfessor(""); setSubmitted(null); };
 
-  const groups = submitted ? searchCourses(submitted, occupant) : [];
+  const query = new URLSearchParams({ termId: semester === "前期" ? "2026-1" : "2026-2", limit: "200" });
+  if (submitted?.name.trim()) query.set("q", submitted.name.trim());
+  if (submitted?.professor.trim()) query.set("professor", submitted.professor.trim());
+  if (submitted?.day != null) query.set("day", String(submitted.day));
+  if (submitted?.period != null) query.set("period", String(submitted.period));
+  const api = usePublicList<NewCourse>(submitted ? "catalog?" + query : null);
+  const groups = submitted ? searchCourses(submitted, occupant, hosted ? api.items : CATALOG) : [];
   const visible = groups.filter(g => !g.occupant);
   const hiddenCount = groups.length - visible.length;
   const total = visible.reduce((n, g) => n + g.courses.length, 0);
@@ -107,7 +116,9 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
 
         {/* 件数(検索のたびに読み上げる) */}
         <div role="status" aria-live="polite">
-          {submitted && (
+          {api.loading && <p className="p-4">授業を検索中です。</p>}
+          {api.error && <p className="p-4">授業データを取得できません。 <button type="button" onClick={api.retry}>再試行</button></p>}
+          {submitted && !api.error && !api.loading && (
             <div className="flex items-center gap-3 px-5 py-2" style={{ backgroundColor: "#F8F9FA", borderBottom: "1px solid #DADCE0" }}>
               <p className="flex-1" style={{ fontSize: 13, fontWeight: 700, color: "#3C4043" }}>
                 検索結果 {total}件
@@ -132,7 +143,7 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
             </div>
           )}
 
-          {submitted && visible.length === 0 && (
+          {submitted && !api.error && !api.loading && visible.length === 0 && (
             <div className="py-10 text-center">
               <p style={{ fontSize: 14, color: "#3C4043" }}>空いているコマに該当する授業がありません</p>
 
@@ -195,18 +206,18 @@ export function CourseSearchScreen({ existingCourses, initialDay, initialPeriod,
  * 授業一覧から条件に合う授業を探し、曜日・時限ごとにまとめて時間割の順(月1 → 金5)に並べる。
  * モック環境なので、該当が少ないときは空きコマに限って模擬の授業で補う。
  */
-export function searchCourses(c: SearchCriteria, occupant: (d: number, p: number) => Course | undefined): SlotGroup[] {
+export function searchCourses(c: SearchCriteria, occupant: (d: number, p: number) => Course | undefined, catalog = CATALOG): SlotGroup[] {
   const nameTokens = tokenize(c.name);
   const professorTokens = tokenize(c.professor);
   const filtered = nameTokens.length > 0 || professorTokens.length > 0 || c.day !== null || c.period !== null;
 
-  const matched = CATALOG.filter(x =>
+  const matched = hosted ? catalog : catalog.filter(x =>
     nameTokens.every(t => x.name.toLowerCase().includes(t)) &&
     professorTokens.every(t => x.professor.toLowerCase().includes(t)) &&
     (c.day === null || x.day === c.day) &&
     (c.period === null || x.period === c.period)
   );
-  const mocks = filtered && matched.length < MIN_RESULTS
+  const mocks = !hosted && filtered && matched.length < MIN_RESULTS
     ? generateMockCourses(c, MIN_RESULTS - matched.length, (d, p) => !occupant(d, p))
     : [];
 

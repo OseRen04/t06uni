@@ -13,7 +13,7 @@ export const TERMS = [
 ];
 
 const pad = (n: number) => String(n).padStart(4, "0");
-const roomKey = (b: string, f: number, n: string) => `${b}\u0000${f}\u0000${n}`;
+const roomKey = (b: string, f: number | null, n: string) => `${b}\u0000${f}\u0000${n}`;
 
 /** 学部棟 1F 104 講義室の案内(docs/システム構成.md の 3 段階) */
 const GUIDE_104 = [
@@ -47,7 +47,7 @@ export async function seed(log = console.log) {
     }
 
     // 教室。授業一覧とデモ用の時間割に出てくる教室を、出てきた順に room_0001 から振る
-    const existing = await tx.query<{ id: string; building_id: string; floor: number; room_number: string }>(
+    const existing = await tx.query<{ id: string; building_id: string; floor: number | null; room_number: string }>(
       `SELECT id, building_id, floor, room_number FROM rooms`,
     );
     const roomIds = new Map(existing.rows.map(r => [roomKey(r.building_id, r.floor, r.room_number), r.id]));

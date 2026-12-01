@@ -1,9 +1,10 @@
+import { hosted } from "./hosted";
 import type { NewCourse } from "../types";
 import { buildDummyCatalog } from "./mockCourses";
 
 // 授業登録検索で使う授業一覧(開講科目)。
 // 現在はモック環境用のダミーデータ。実際のシラバスのデータが手に入ったらここを置き換える
-const SAMPLE: NewCourse[] = [
+const SAMPLE: NewCourse[] = hosted ? [] : [
   { name: "マーケティング・マネジメント", professor: "田中 教授",   day: 0, period: 1, building: "学部棟",  floor: 2, roomNumber: "203" },
   { name: "経営学概論",                   professor: "佐藤 教授",   day: 0, period: 2, building: "学部棟",  floor: 3, roomNumber: "302" },
   { name: "情報科学基礎",                 professor: "森 准教授",   day: 0, period: 3, building: "学部棟",  floor: 1, roomNumber: "101" },
@@ -27,7 +28,7 @@ const SAMPLE: NewCourse[] = [
 
 // 手で書いたサンプルに、各曜日・各コマを埋めるダミーを足す(同じ枠に同じ授業名があれば手書きを優先)
 const sampleKeys = new Set(SAMPLE.map(c => `${c.day}-${c.period}-${c.name}`));
-export const CATALOG: NewCourse[] = [
+export const CATALOG: NewCourse[] = hosted ? [] : [
   ...SAMPLE,
   ...buildDummyCatalog().filter(c => !sampleKeys.has(`${c.day}-${c.period}-${c.name}`)),
 ];

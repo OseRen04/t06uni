@@ -1,6 +1,8 @@
 // キャンパスマップのデータと経路探索。
 // 座標はすべて地図 SVG の座標系(viewBox 0 0 390 560、北が上)
 
+import { hosted } from "./hosted";
+
 export type Point = { x: number; y: number };
 
 export type CampusBuilding = {
@@ -12,7 +14,7 @@ export type CampusBuilding = {
   hasClassrooms: boolean;     // 講義の登録先として選べる建物か
 };
 
-export const CAMPUS_BUILDINGS: CampusBuilding[] = [
+export const CAMPUS_BUILDINGS: CampusBuilding[] = hosted ? [] : [
   { id: "学部棟",   x: 120, y: 150, w: 52, h: 128, labelX: 146, labelY: 214, door: { x: 120, y: 214 }, access: { x: 117, y: 214 }, hasClassrooms: true },
   { id: "図書館",   x: 20,  y: 150, w: 82, h: 58,  labelX: 61,  labelY: 179, door: { x: 61,  y: 150 }, access: { x: 61,  y: 140 }, hasClassrooms: true },
   { id: "研究棟A",  x: 290, y: 150, w: 78, h: 52,  labelX: 329, labelY: 176, door: { x: 329, y: 150 }, access: { x: 329, y: 140 }, hasClassrooms: true },
