@@ -30,7 +30,7 @@ user-invocable: true
 3つ1組で複数指定できる:
 
 ```bash
-scripts/md_to_pdf/run.sh \
+frontend/scripts/md_to_pdf/run.sh \
   <input_dir> <output_pdf> <title> \
   [<input_dir> <output_pdf> <title> ...]
 ```
@@ -38,13 +38,13 @@ scripts/md_to_pdf/run.sh \
 例:
 
 ```bash
-scripts/md_to_pdf/run.sh \
+frontend/scripts/md_to_pdf/run.sh \
   CMS/docs/screens CMS/docs/screens/pdf/screens.pdf "CMS 画面設計書"
 ```
 
 ## 手順
 
-1. `bash scripts/md_to_pdf/run.sh [<args>]` を実行する
+1. `bash frontend/scripts/md_to_pdf/run.sh [<args>]` を実行する
 2. 初回のみ `npm install`（marked のみ）が自動で走る
 3. 各フォルダごとに combined HTML を tmp に生成 → Chrome ヘッドレスで PDF 化
 4. 生成された PDF が Finder で開く（`open -R`）
@@ -60,7 +60,7 @@ scripts/md_to_pdf/run.sh \
 ## ファイル構成
 
 ```
-scripts/md_to_pdf/
+frontend/scripts/md_to_pdf/
 ├── run.sh           # エントリポイント（このスキルから呼ぶ）
 ├── build_html.mjs   # md → combined HTML 変換（marked 使用）
 ├── package.json     # marked の依存定義
