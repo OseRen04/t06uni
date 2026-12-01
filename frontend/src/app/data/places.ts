@@ -36,11 +36,12 @@ function buildPlaces(courses: Course[]): Place[] {
  * 教室名・棟の名前で探す。結果は棟の順 → 棟そのもの → 階 → 教室番号の順に並べる。
  * モック環境なので、該当がないときは入力した名前の模擬の教室を 1 件返す
  */
-export function searchPlaces(q: string, courses: Course[]): Place[] {
+export function searchPlaces(q: string, courses: Course[], building: string | null = null): Place[] {
   const tokens = tokenize(q);
-  if (tokens.length === 0) return [];
+  if (tokens.length === 0 && !building) return [];
   const hits = buildPlaces(courses)
     .filter(p => {
+      if (building && p.building !== building) return false;
       const texts = [p.title, p.building, p.roomNumber ?? "", p.floor ? `${p.floor}F` : "", p.floor ? `${p.floor}階` : ""]
         .map(t => t.toLowerCase());
       return tokens.every(t => texts.some(x => x.includes(t)));
@@ -52,6 +53,8 @@ export function searchPlaces(q: string, courses: Course[]): Place[] {
     );
   if (hits.length > 0) return hits;
 
+  // 棟内検索では模擬の教室を補わない。
+  if (building) return [];
   const m = mockPlace(q);
   return [{ key: `m-${q}`, title: formatRoom(m.roomNumber), ...m }];
 }
