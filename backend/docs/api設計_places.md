@@ -8,7 +8,7 @@
 
 | 項目 | 今(画面の中で検索) | この API にしたあと |
 | --- | --- | --- |
-| 検索の対象 | `campus.ts` の棟 8 件と、`catalog.ts`・時間割に出てくる教室 | D1 の `buildings`・`rooms` と、ログイン中の利用者の時間割(`timetable_entries`)に出てくる教室 |
+| 検索の対象 | `campus.ts` の棟 8 件と、`catalog.ts`・時間割に出てくる教室 | `buildings`・`rooms` と、ログイン中の利用者の時間割（`timetable_entries`）に出てくる教室 |
 | 該当なし | 入力した文字で模擬の教室を 1 件作って返す(`mockPlace()`) | 空の配列を返す |
 | 棟を選んで探す | 棟のボタンを押すと、検索欄に棟名が入る(#5 の問題) | `buildingId` で棟を絞り込み、`q` で教室を探せる |
 | 教室を使う講義 | 画面が時間割から探す | ログイン中は `usedBy` に入れて返す |
@@ -27,8 +27,8 @@
 | --- | --- |
 | メソッド | `GET` |
 | パス | `/api/v1/places` |
-| ログイン | 任意。ログインしているときだけ `usedBy` を返す(ログインは #19 で作る。それまでは常にログインしていない扱い) |
-| 実装する場所 | `backend/src/routes/places.ts`(`backend/src/index.ts` から `api.route("/places", places)` で登録する) |
+| ログイン | 任意。開発・テストでは仮認証を使用できる。[ログイン API 設計](ログインAPI設計書.md)を参照 |
+| 実装 | PR #54 の `backend/src/routes/places.ts`。`backend/src/app.ts` で登録する |
 
 ## 3. リクエスト
 
@@ -36,7 +36,7 @@
 
 | 名前 | 必須 | 内容 |
 | --- | --- | --- |
-| `Cookie` | 任意 | ログインのセッション(#19)。ないときは `usedBy` を返さない |
+| `X-Dev-User-Id` | 任意 | 開発・テストで使用する仮認証。OpenAPI の `session` Cookie は本認証の案 |
 
 ボディはない(`GET` のため)。
 
@@ -44,11 +44,11 @@
 
 | 名前 | 型 | 必須 | 例 | 内容 |
 | --- | --- | --- | --- | --- |
-| `q` | string | `buildingId` がないときは必須 | `104`、`研究棟A 2F` | 検索語。50 文字まで |
-| `buildingId` | string | 任意 | `学部棟` | この棟と、この棟の教室だけを返す |
-| `termId` | string | 任意 | `2026-2` | `usedBy` に使う時間割の学期。省略時は `/api/v1/terms` の `current` と同じ学期 |
+| `q` | string | `buildingId` がないときは必須 | `104`、`研究棟A 2F` | 検索語。50 文字まで。空白のみなら省略と同じ扱い |
+| `buildingId` | string | 任意 | `学部棟` | この棟と、この棟の教室だけを返す。空文字は `400` |
+| `termId` | string | 任意 | `2026-2` | `usedBy` に使う時間割の学期。省略時は `/api/v1/terms` の `current`。`current: null` ならマスターデータのみを検索する |
 
-`q` も `buildingId` もないときは `400 VALIDATION_FAILED` を返す。
+空白以外の `q` と `buildingId` のどちらもなければ `400 VALIDATION_FAILED` を返す。明示した `termId` はログイン状態にかかわらず検証する。
 
 ### 検索語の扱い
 
@@ -71,13 +71,6 @@
 GET /api/v1/places?q=%E7%A0%94%E7%A9%B6%E6%A3%9FA        (q=研究棟A)
 GET /api/v1/places?buildingId=%E5%AD%A6%E9%83%A8%E6%A3%9F (buildingId=学部棟)
 GET /api/v1/places?buildingId=%E5%AD%A6%E9%83%A8%E6%A3%9F&q=104
-```
-
-```ts
-// 画面側の呼び出し(イシュー #23 の API クライアントを使う想定)
-const params = new URLSearchParams({ q: "研究棟A" });
-const res = await fetch(`/api/v1/places?${params}`, { credentials: "include" });
-const body: PlacesResponse = await res.json();
 ```
 
 ## 4. レスポンス
@@ -150,15 +143,16 @@ const body: PlacesResponse = await res.json();
 
 ### エラー
 
-形式は全 API 共通(#15、`docs/API設計.md` 4 章)。
+形式は [API 共通仕様](API共通仕様設計書.md)に従う。
 
 | HTTP | code | 起きる場面 | message の例 |
 | --- | --- | --- | --- |
 | 400 | `VALIDATION_FAILED` | `q` も `buildingId` もない | 教室名か棟の名前を入れてください |
 | 400 | `VALIDATION_FAILED` | `q` が 50 文字を超える | 検索語は 50 文字までにしてください |
-| 400 | `VALIDATION_FAILED` | `termId` が `terms` にない | 学期「2030-1」はありません |
+| 400 | `VALIDATION_FAILED` | `termId` の形式が不正、または `terms` にない | 学期「2030-1」はありません |
+| 400 | `VALIDATION_FAILED` | `buildingId` が空文字、または開発用 ID の形式が不正 | buildingId を指定してください |
 | 404 | `NOT_FOUND` | `buildingId` が `buildings` にない | 棟「第9棟」はありません |
-| 500 | `INTERNAL` | D1 の読み込みに失敗した | サーバーでエラーが起きました。時間をおいてもう一度試してください |
+| 500 | `INTERNAL` | サーバーで読み込みに失敗した | サーバーでエラーが起きました。時間をおいてもう一度試してください |
 
 `q` に当たるものがないのはエラーにしない(200 で空の配列)。
 
@@ -169,56 +163,14 @@ const body: PlacesResponse = await res.json();
 | ログインしていない | `public, max-age=300` | 棟・教室の一覧は全員共通で、変わるのはシード(#14)やシラバスの取り込み(#26)のときだけ |
 | ログイン中 | `private, no-store` | `usedBy` に本人の時間割が入る |
 
-## 5. 処理の流れ(実装メモ)
+## 5. 処理の流れ
 
-検索の対象は棟 8 件・教室 79 件(#14 のシード後)と少ないので、SQL で絞り込まず、全件を読んで Worker の中で絞り込む。並び順の自然順と NFKC の正規化を SQLite で書くより簡単で、今の `searchPlaces()` の処理をほぼそのまま移せる。
+1. `q`、`buildingId`、`termId` を検証する。明示した `termId` の存在も確認する。
+2. 仮認証で利用者を特定する。棟を指定していれば、その棟のマスター情報だけを読み込む。指定の棟がなければ `404` を返す。
+3. 利用者と学期が分かる場合は、その利用者・学期の時間割を読み込む。同じ棟・階・教室番号で教室をまとめ、曜日・時限順の `usedBy` を付ける。マスターにない教室の `roomId` は `null` とする。
+4. 検索語で絞り込み、棟の表示順・階・教室番号の順で返す。マスターにない棟の教室は既知の棟の後ろに置く。
 
-1. パラメータをチェックする(zod、#15)
-2. `buildingId` があれば `buildings` にあるか確かめる。なければ 404
-3. `buildings` と `rooms` を全件読む(`buildingId` があればその棟だけ)
-4. ログイン中なら、その学期の `timetable_entries` を読み、`rooms` にない教室を検索対象に足す(`roomId: null`)
-5. 検索語で絞り込み、並べる
-6. ログイン中なら、教室ごとに `usedBy` を付ける
-
-```ts
-// backend/src/routes/places.ts(骨組み)
-import { Hono } from "hono";
-
-const places = new Hono<{ Bindings: Env }>();
-
-places.get("/", async c => {
-  const q = c.req.query("q")?.trim() ?? "";
-  const buildingId = c.req.query("buildingId") ?? null;
-  if (!q && !buildingId) return c.json(fail("VALIDATION_FAILED", "教室名か棟の名前を入れてください"), 400);
-  if (q.length > 50) return c.json(fail("VALIDATION_FAILED", "検索語は 50 文字までにしてください"), 400);
-
-  const tokens = tokenize(q); // NFKC → 小文字 → 空白で分割
-
-  const buildings = await c.env.DB.prepare(
-    "SELECT id, sort_order FROM buildings WHERE ?1 IS NULL OR id = ?1 ORDER BY sort_order"
-  ).bind(buildingId).all<{ id: string; sort_order: number }>();
-  if (buildingId && buildings.results.length === 0) {
-    return c.json(fail("NOT_FOUND", `棟「${buildingId}」はありません`), 404);
-  }
-
-  const rooms = await c.env.DB.prepare(
-    "SELECT id, building_id, floor, room_number FROM rooms WHERE ?1 IS NULL OR building_id = ?1"
-  ).bind(buildingId).all<{ id: string; building_id: string; floor: number; room_number: string }>();
-
-  // ログイン中なら時間割の教室を足し、usedBy を作る(#19 ができるまでは飛ばす)
-
-  const items = [...toBuildingPlaces(buildings.results), ...toRoomPlaces(rooms.results)]
-    .filter(p => matches(p, tokens))
-    .sort(byCampusOrder);
-
-  c.header("Cache-Control", "public, max-age=300");
-  return c.json({ query: { q: q || null, buildingId, tokens }, total: items.length, items });
-});
-
-export default places;
-```
-
-1 回の検索で D1 から読む行は約 87 行(棟 8 + 教室 79)。D1 の無料枠は 1 日 500 万行の読み込みなので、1 日あたり約 5 万 7 千回の検索まで無料枠に収まる。
+開発用の Hono/PostgreSQL 実装は [PR #54](https://github.com/hs-shimadai-sisuso-t06/t06-/pull/54) を参照する。
 
 ## 6. 画面側の変更(#5・#4 と合わせて行う)
 
@@ -248,14 +200,14 @@ export default places;
 | 9 | `q=` に 51 文字 | 400 `VALIDATION_FAILED` |
 | 10 | `buildingId=第9棟` | 404 `NOT_FOUND` |
 | 11 | ログインせずに `q=103` | どの教室にも `usedBy` がない。`Cache-Control: public, max-age=300` |
-| 12 | ログインして `q=103`(時間割に研究棟A 103 の講義あり) | 研究棟A 103 の `usedBy` にその講義が入る。`Cache-Control: private, no-store`(#19 のあと) |
-| 13 | ログインして、時間割に自分で入れた教室(`rooms` にない)の番号で検索 | その教室が `roomId: null`、`key: "u-…"` で返る(#19 のあと) |
+| 12 | ログインして `q=103`(時間割に研究棟A 103 の講義あり) | 研究棟A 103 の `usedBy` にその講義が入る。`Cache-Control: private, no-store`（開発・テストでは仮認証で確認） |
+| 13 | ログインして、時間割に自分で入れた教室(`rooms` にない)の番号で検索 | その教室が `roomId: null`、`key: "u-…"` で返る（開発・テストでは仮認証で確認） |
 
-TODO: No.1・No.2・No.5 の件数は、#14 のシードを入れたあとに数えてこの表に書く。
+シードによって検索結果の件数が変わるため、ここでは棟・階・教室番号と並び順を確認する。
 
 ## 8. 決めていないこと
 
 | No. | 事項 | 決める場所 |
 | --- | --- | --- |
-| 1 | `usedBy` を返すために、#19(ログイン)の前にこの API を出すか、#19 のあとにまとめて出すか。案:先に `usedBy` なしで出し、#19 のあとに足す | #18 |
+| 1 | 本番の認証方式と、利用者固有の検索結果をキャッシュから取り違えないための運用 | #19・#28 |
 | 2 | 教室の別名(「L101」を「図書館講義室」とも呼ぶ など)で検索できるようにするか。するなら `rooms` に `aliases` 列を足す | #11 |

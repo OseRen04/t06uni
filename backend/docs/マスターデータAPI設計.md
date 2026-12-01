@@ -4,7 +4,7 @@
 
 フロントエンドが使用する学期・棟・教室のマスターデータを取得する API。対象は全利用者共通のデータとし、利用者ごとの絞り込みは行わない。
 
-一覧は共通ページング仕様に従い、`limit` は省略時 `50`、最大 `200`、続きは `cursor` で取得する。模擬データは生成せず、シード済みのデータを返す。
+一覧は [API 共通仕様](API共通仕様設計書.md) と [OpenAPI](openapi.yaml) に従う。`limit` は省略時 `50`、最大 `200`、続きは `cursor` で取得する。シード済みのデータを返す。
 
 学期の `current` は、リクエスト時点の日本時間の日付が学期の開始日・終了日の範囲内にある学期の ID とする。該当する学期がない場合は `null` とする。開始日・終了日は両端を含み、複数の学期期間が重複しないことを前提とする。
 
@@ -33,7 +33,7 @@
 | `limit` | integer | いいえ | 1ページの最大件数。省略時 `50`、指定可能範囲 `1`〜`200` |
 | `cursor` | string | いいえ | 前ページのレスポンスで返された不透明なカーソル |
 
-学期は開始日の昇順で返す。`current` はページングにかかわらず、該当する学期があればその ID を返す。
+学期は開始日の昇順で返し、同じ開始日なら ID 順にする。`current` はページングにかかわらず、該当する学期があればその ID を返す。
 
 #### `GET /api/v1/buildings`
 
@@ -42,7 +42,7 @@
 | `limit` | integer | いいえ | 1ページの最大件数。省略時 `50`、指定可能範囲 `1`〜`200` |
 | `cursor` | string | いいえ | 前ページのレスポンスで返された不透明なカーソル |
 
-棟は `order` の昇順で返す。
+棟は `order` の昇順で返し、同じ `order` なら ID 順にする。
 
 #### `GET /api/v1/rooms`
 
@@ -70,7 +70,7 @@ GET /api/v1/buildings HTTP/1.1
 Accept: application/json
 ```
 
-全 79 件の教室を1回で取得する例:
+学部棟の教室をまとめて取得する例。
 
 ```http
 GET /api/v1/rooms?buildingId=%E5%AD%A6%E9%83%A8%E6%A3%9F&limit=200 HTTP/1.1
@@ -177,7 +177,7 @@ Accept: application/json
 {
   "items": [
     {
-      "id": "room_0001",
+      "id": "room_0012",
       "buildingId": "学部棟",
       "floor": 1,
       "roomNumber": "104"
@@ -187,7 +187,7 @@ Accept: application/json
 }
 ```
 
-シードデータ全体では棟 8 件、教室 79 件を返す。教室一覧を1回で取得する場合は `limit=200` を指定する。
+シードデータ全体では棟 8 件、教室 79 件。教室の合計を確認するには、棟一覧を取得して棟ごとに `/rooms` を呼び、全ページを集計する。
 
 ### エラー
 
@@ -203,14 +203,13 @@ Accept: application/json
 {
   "error": {
     "code": "VALIDATION_FAILED",
-    "message": "buildingIdを指定してください",
-    "details": {}
+    "message": "buildingId を指定してください",
+    "details": { "fieldErrors": [{ "field": "buildingId", "message": "buildingId を指定してください" }] }
   }
 }
 ```
 
-## 未確定事項
+## 確認事項
 
-- Issue #16 が参照する `docs/API設計.md` 6章 No.2〜4 は、このブランチに存在しない。フィールド名・成功レスポンス形式は依存Issue #14・#15 とフロントエンドのデータ型をもとに本書で定義した。共通設計書が作成された際に照合する。
-- 学期の開始日・終了日はシードデータの値を使用する。シード値は Issue #14 に記載されていないため、本書の例の日付は API 形式の例であり、実際の学期日程を確定するものではない。
-- `cursor` の内部形式は API の実装詳細とし、クライアントは値を生成・解釈しない。
+- 2026 年度の日付は PR #54 の開発用シード値。正式な学期日程とシード更新の運用は [Issue #11](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/11) と [Issue #14](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/14) で確認する。
+- シード投入後に棟 8 件・教室 79 件、現在の学期、教室を持たない棟の空配列、未知の棟 ID の `404`、ページ送りを確認する。[Issue #16](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/16)・[PR #54](https://github.com/hs-shimadai-sisuso-t06/t06-/pull/54)

@@ -3,10 +3,16 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "workspaces": ["frontend"],
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace frontend --",
-    "build": "npm run build --workspace frontend"
+    "build": "npm run build --workspace frontend",
+    "dev:api": "npm run dev --workspace backend",
+    "db:setup": "npm run db:setup --workspace backend",
+    "test:api": "npm run test --workspace backend"
   },
   "pnpm": {
     "overrides": {

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
 
 const frontendRoot = fileURLToPath(new URL('.', import.meta.url))
 
@@ -26,11 +27,44 @@ export default defineConfig({
     // Tailwind is not being actively used – do not remove them
     react(),
     tailwindcss(),
+    VitePWA({
+      includeAssets: ['icons/apple-touch-icon.png'],
+      manifest: {
+        id: '/',
+        name: 'キャンパス授業ナビ',
+        short_name: '授業ナビ',
+        lang: 'ja',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        theme_color: '#1967D2',
+        background_color: '#ffffff',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['*.{html,js}', 'assets/**/*'],
+        // Control the first visit as soon as caching completes. Updates wait for older tabs to close.
+        clientsClaim: true,
+        navigateFallbackDenylist: [/^\/(?:api|healthz)(?:[/?]|$)/],
+      },
+    }),
   ],
   resolve: {
     alias: {
       // Alias @ to the src directory
       '@': path.resolve(frontendRoot, 'src'),
+    },
+  },
+
+  // 開発時は /api と /healthz を backend の API サーバー(http://localhost:8787)に転送する
+  server: {
+    proxy: {
+      '/api': 'http://localhost:8787',
+      '/healthz': 'http://localhost:8787',
     },
   },
 

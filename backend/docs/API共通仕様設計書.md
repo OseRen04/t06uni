@@ -2,19 +2,19 @@
 
 ## 1. 概要
 
-`server/` のすべての `/api/v1` エンドポイントで、エラー応答、入力値検証、共有型、一覧ページネーションの形式を統一する。本書は個別のエンドポイントではなく、複数のエンドポイントに適用する共通契約を定義する。
+`backend/` の `/api/v1` で、エラー応答、入力値検証、共有型、対応する一覧のページネーションを統一する。
 
-本書は Issue の要件と Issue #12 の Hono サーバー構成を根拠に作成した。参照指定の `docs/API設計.md` は作業ツリー内に存在しないため、エラー形式とページネーションの形は本書での提案である。
+API の契約は [OpenAPI](openapi.yaml) に従う。開発時の認証や入力エラーの詳細は [Issue #15](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/15) と [PR #54](https://github.com/hs-shimadai-sisuso-t06/t06-/pull/54) を参照。
 
 ## 2. 適用範囲
 
-この共通仕様は、`server/` に実装する `/api/v1` の全エンドポイントに適用する。ページネーション仕様は、複数件を返す一覧エンドポイントに適用する。
-
 | 対象 | 適用する共通仕様 |
 |---|---|
-| すべての API | 共通エラー形式、JSON 形式、Zod によるリクエスト検証 |
-| 一覧 API | `limit` と `cursor` によるページネーション |
-| フロントエンドとサーバー | `shared/` の API 型と Zod スキーマ |
+| `/api/v1` | 共通エラー形式、入力のある操作は Zod による検証 |
+| `/terms`、`/buildings`、`/rooms`、`/catalog` | `limit` と `cursor` によるページネーション |
+| フロントエンドとサーバー | OpenAPI に定義する API 型。共有パッケージ化は下記参照 |
+
+`/places` は検索結果全体を、`/me/timetable` は 1 学期分を返す。本文のない成功応答は `204`、ログイン画面への遷移案は `302` とする。
 
 ## 3. リクエスト
 
@@ -24,15 +24,15 @@
 |---|---|---|
 | `Accept` | `application/json` | JSON 応答を要求する |
 | `Content-Type` | `application/json` | JSON ボディを送る場合に指定する |
-| `Authorization` | API 認証仕様に従う | 認証方式は共通認証設計で定義する |
+| `X-Dev-User-Id` | 利用者 ID | 開発・テストでのみ使用する。[ログイン API 設計](ログインAPI設計書.md)を参照 |
 
 ### Zod による入力値検証
 
-サーバーはルートハンドラーで処理を開始する前に、パスパラメーター、クエリパラメーター、リクエストボディを Zod スキーマで検証する。検証に失敗した入力は処理せず、`400 Bad Request` と `VALIDATION_FAILED` を返す。
+サーバーはスキーマを定義したリクエストの入力を Zod で検証する。検証に失敗した場合は `400 Bad Request` と `VALIDATION_FAILED` を返す。
 
-クエリパラメーターは HTTP 上では文字列として届くため、`limit` は Zod の coercion で整数に変換してから検証する。空文字や数値に変換できない文字列は受け付けない。
+クエリパラメーターは HTTP 上では文字列として届くため、`limit`・`day`・`period` は整数の文字列表現を確認してから数値と範囲を検証する。空文字、小数、指数表記は入力エラーとする。学期 ID は `YYYY-1`（前期）または `YYYY-2`（後期）とする。
 
-曜日や時限など、利用者が修正できる入力エラーには日本語のメッセージを返す。複数の入力が不正な場合は、各フィールドのエラーを `details.fieldErrors` に格納する。Zod の内部エラーやスタックトレースはレスポンスに含めない。
+曜日や時限など、利用者が修正できる入力エラーには日本語のメッセージを返す。Zod での検証失敗時は先頭のメッセージを `error.message` に、全件を `details.fieldErrors` に格納する。項目名は `entries.1.period` のように `.` でつなぎ、ボディ全体のエラーには `(body)` を用いる。
 
 例: 時限が `6` の場合は、次のメッセージを返す。
 
@@ -42,7 +42,7 @@
 
 ### 共有型とスキーマ
 
-フロントエンドとサーバーが同じ API 型定義を参照できるよう、リポジトリ直下に `shared/` を設ける。`shared/` には API のデータ型と Zod スキーマのみを置き、画面コンポーネント、DB 処理、サーバー固有処理は置かない。
+PR #54 では、サーバーの Zod スキーマは `backend/src/validation.ts` と各ルートに置いている。フロントエンドと共通パッケージにする場合は、API のデータ型・Zod スキーマを `shared/` に置く案がある。
 
 | 定義 | 内容 |
 |---|---|
@@ -50,9 +50,9 @@
 | `shared/src/pagination.ts` | ページネーションのクエリ型、レスポンス型、Zod スキーマ |
 | `shared/src/timetable.ts` | API が送受信する時間割データの型と Zod スキーマ |
 
-Zod スキーマから `z.infer` で TypeScript 型を導出する。サーバーは実行時検証にスキーマを使用し、フロントエンドは同じ型を import する。フロントエンドの `src/app/types.ts` は共有型を再 export し、既存コンポーネントの import を段階的に保つ。画面表示専用の `Destination` など API データでない型は共有対象にしない。
+この案では Zod スキーマから `z.infer` で TypeScript 型を導出する。サーバーは実行時検証にスキーマを使用し、フロントエンドは同じ型を読み込む。フロントエンドの `frontend/src/app/types.ts` から共有型を再エクスポートして既存の参照に対応する。`Destination` など画面表示専用の型はフロントエンドに置く。
 
-現在のルート `package.json` と `pnpm-workspace.yaml` は `frontend` のみを workspace としている。Issue #12 で `server/` を追加するときに、`shared/` も workspace に追加する。共有パッケージ名と実際の workspace 設定は実装時に確定する。
+共有パッケージの採否、名称、workspace 設定は [Issue #15](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/15) と [Issue #23](https://github.com/hs-shimadai-sisuso-t06/t06-/issues/23) の担当者に確認する。
 
 ### 一覧のページネーション
 
@@ -65,22 +65,20 @@ Zod スキーマから `z.infer` で TypeScript 型を導出する。サーバ�
 
 最初のページでは `cursor` を省略する。次のページを取得するときは、前のレスポンスに含まれる `nextCursor` をそのまま指定する。次ページがない場合、`nextCursor` は `null` とする。`limit` を省略した場合、サーバーは `50` 件を上限に返す。最大値 `200` を超える指定は `200` に丸めず、入力エラーとして返す。
 
-一覧 API はページをまたいで重複や欠落が起きないよう、リソースごとに安定した並び順を定義する。カーソルの内部表現は API 契約に含めず、サーバー実装に閉じる。
+各 API は、データが同一の間にページをまたいで重複や欠落が起きないよう安定した並び順を定義する。同じ検索条件でページを送る。検索条件を変更した場合はカーソルを破棄し、初回から取得する。カーソルは不透明な値として扱う。
 
 リクエスト例:
 
 ```http
-GET /api/v1/me/timetable?termId=2026-spring&limit=50 HTTP/1.1
+GET /api/v1/catalog?termId=2026-1&limit=50 HTTP/1.1
 Accept: application/json
-Authorization: Bearer <access-token>
 ```
 
 次ページのリクエスト例:
 
 ```http
-GET /api/v1/me/timetable?termId=2026-spring&limit=50&cursor=cursor-example-opaque HTTP/1.1
+GET /api/v1/catalog?termId=2026-1&limit=50&cursor=eyJvIjo1MH0 HTTP/1.1
 Accept: application/json
-Authorization: Bearer <access-token>
 ```
 
 ## 4. レスポンス
@@ -110,7 +108,7 @@ Authorization: Bearer <access-token>
 {
   "error": {
     "code": "VALIDATION_FAILED",
-    "message": "入力内容を確認してください。",
+    "message": "時限は 1〜5 で指定してください",
     "details": {
       "fieldErrors": [
         {
@@ -156,25 +154,27 @@ Authorization: Bearer <access-token>
 | フィールド | 型 | 備考 |
 |---|---|---|
 | `items` | array | 現在のページに含まれるデータ |
-| `page` | object | ページ情報 |
-| `page.limit` | integer | リクエストに適用した件数上限 |
-| `page.nextCursor` | string \| null | 次ページ取得用カーソル。次ページがない場合は `null` |
+| `nextCursor` | string \| null | 次ページ取得用カーソル。次ページがない場合は `null` |
 
-`200 OK` の例:
+`GET /api/v1/catalog` の `200 OK` の抜粋例。
 
 ```json
 {
   "items": [
     {
-      "id": "course-001",
-      "name": "情報処理入門"
+      "id": "cat_0001",
+      "termId": "2026-1",
+      "name": "情報処理入門",
+      "professor": "山田 准教授",
+      "day": 1,
+      "period": 1,
+      "building": "研究棟A",
+      "floor": 1,
+      "roomNumber": "105"
     }
   ],
-  "page": {
-    "limit": 50,
-    "nextCursor": "eyJvZmZzZXQiOjUwfQ"
-  }
+  "nextCursor": "eyJvIjo1MH0"
 }
 ```
 
-最終ページでは `nextCursor` を `null` にする。全件数 (`total`) は共通レスポンスに含めない。
+最終ページでは `nextCursor` を `null` にする。`/terms` では同じ階層に `current` を加える。
