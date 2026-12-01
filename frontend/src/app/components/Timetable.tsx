@@ -19,6 +19,7 @@ type Props = {
 
 export function Timetable({ courses, semester, onSemesterChange, editMode, onToggleEditMode, onSelectCourse, onOpenSearch, onOpenCampusSearch, onEditCourse, onDeleteCourse }: Props) {
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
+  const nextSemester = semester === "前期" ? "後期" : "前期";
   const getCourse = (day: number, period: number) =>
     courses.find(c => c.day === day && c.period === period);
 
@@ -32,7 +33,7 @@ export function Timetable({ courses, semester, onSemesterChange, editMode, onTog
         <div className="col-span-2 flex items-center justify-between">
           <div>
             <h1 ref={headingRef} tabIndex={-1} data-focus-fallback style={{ fontSize: 20, fontWeight: 700, color: "#202124" }}>時間割</h1>
-            <p style={{ fontSize: 12, color: "#5F6368" }}>2026年度</p>
+            <p aria-live="polite" style={{ fontSize: 12, color: "#5F6368" }}>2026年度 {semester}</p>
           </div>
           <button
             onClick={onToggleEditMode}
@@ -46,26 +47,14 @@ export function Timetable({ courses, semester, onSemesterChange, editMode, onTog
             {editMode ? "完了" : "削除・編集"}
           </button>
         </div>
-        <div className="mt-3 flex self-center rounded-xl p-1" style={{ backgroundColor: "#F1F3F4" }} role="group" aria-label="学期">
-          {(["前期", "後期"] as const).map(value => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={semester === value}
-              onClick={() => onSemesterChange(value)}
-              className="flex-1 rounded-lg py-2"
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                color: semester === value ? "#185ABC" : "#5F6368",
-                backgroundColor: semester === value ? "white" : "transparent",
-                boxShadow: semester === value ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
-              }}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => onSemesterChange(nextSemester)}
+          className="mt-3 rounded-xl px-3 py-2 text-sm font-bold bg-[#E8F0FE] text-[#1967D2]"
+          style={{ minHeight: 44 }}
+        >
+          {nextSemester}に切り替え
+        </button>
 
         {/* 授業の登録は空きコマから開く */}
         <div className="grid gap-2 mt-3">

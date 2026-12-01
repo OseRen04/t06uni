@@ -156,7 +156,10 @@ export default function App() {
                 key="tt"
                 courses={semesterCourses}
                 semester={semester}
-                onSemesterChange={setSemester}
+                onSemesterChange={nextSemester => {
+                  setSemester(nextSemester);
+                  setEditMode(false);
+                }}
                 editMode={editMode}
                 onToggleEditMode={() => setEditMode(e => !e)}
                 onSelectCourse={openCourse}
