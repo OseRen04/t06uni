@@ -1,4 +1,4 @@
-name: Deploy frontend
+name: Deploy to Vercel
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: campus-navi-frontend-production
+  group: campus-navi-vercel-production
   cancel-in-progress: false
 
 jobs:
@@ -19,7 +19,12 @@ jobs:
     timeout-minutes: 15
     environment:
       name: frontend-production
-      url: https://campus-navi-frontend.campus-navi-backend.workers.dev
+      url: https://campus-navi-t06.vercel.app
+    env:
+      VERCEL_ORG_ID: team_PDUs5Y09IwH9hkhKRC2Dwg3r
+      VERCEL_PROJECT_ID: prj_KzSqMjhgIssHsu6CuwCUMi3Wce2U
+      VERCEL_TELEMETRY_DISABLED: '1'
+      VERCEL_BACKEND_ENABLED: ${{ vars.VERCEL_BACKEND_ENABLED == 'true' }}
 
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -31,17 +36,52 @@ jobs:
           node-version: '24'
           cache: npm
 
-      - run: npm ci
-
-      - run: npm run build
-
-      - name: Deploy to Cloudflare Workers
+      - name: Build the frontend
+        if: env.VERCEL_BACKEND_ENABLED != 'true'
         run: |
-          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in the frontend-production environment}"
-          npx --yes wrangler@4.169.1 deploy --strict --config frontend/wrangler.jsonc --message "GitHub ${GITHUB_SHA}"
+          npm ci
+          npm run build
+
+      - name: Build the frontend and API
+        if: env.VERCEL_BACKEND_ENABLED == 'true'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          WRANGLER_SEND_METRICS: 'false'
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_TOKEN:?Set VERCEL_TOKEN in the frontend-production environment}"
+          npx --yes vercel@68.0.0 pull --yes --environment=production
+          npx --yes vercel@68.0.0 build --prod
+
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_TOKEN:?Set VERCEL_TOKEN in the frontend-production environment}"
+          artifact_dir="$(mktemp -d "$RUNNER_TEMP/campus-navi-vercel.XXXXXX")"
+          mkdir -p "$artifact_dir/.vercel"
+          if [[ "$VERCEL_BACKEND_ENABLED" == 'true' ]]; then
+            cp -R .vercel/output "$artifact_dir/.vercel/"
+          else
+            mkdir -p "$artifact_dir/.vercel/output"
+            cp -R frontend/dist "$artifact_dir/.vercel/output/static"
+            printf '%s\n' '{"version":3}' > "$artifact_dir/.vercel/output/config.json"
+          fi
+
+          cd "$artifact_dir"
+          npx --yes vercel@68.0.0 deploy --prebuilt --prod --yes \
+            --meta "sourceCommit=$GITHUB_SHA"
 
       - name: Check the published frontend
-        run: curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 --output /dev/null https://campus-navi-frontend.campus-navi-backend.workers.dev/
+        run: |
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
+            https://campus-navi-t06.vercel.app/ --output "$RUNNER_TEMP/campus-navi-index.html"
+          cmp frontend/dist/index.html "$RUNNER_TEMP/campus-navi-index.html"
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
+            https://campus-navi-t06.vercel.app/manifest.webmanifest | jq -e '.display == "standalone"'
+
+      - name: Check the published API
+        if: env.VERCEL_BACKEND_ENABLED == 'true'
+        run: |
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
+            https://campus-navi-t06.vercel.app/healthz | jq -e '.status == "ok"'
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
+            https://campus-navi-t06.vercel.app/api/v1/terms | jq -e '.items | length > 0'
