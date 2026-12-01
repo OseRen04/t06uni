@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>複数ページとメディア</title>
+  <link rel="stylesheet" href="local.css">
+</head>
+<body>
+  <section class="slide" data-pptx-slide>
+    <h1>一枚目：画像とベクター</h1>
+    <svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80" style="position:absolute;left:80px;top:180px">
+      <rect width="120" height="80" rx="8" fill="#336699" />
+      <path d="M10 60 L60 10 L110 60 Z" fill="#f6d365" />
+    </svg>
+    <img src="pixel.png" alt="ローカル画像" width="64" height="64" style="position:absolute;left:300px;top:180px;image-rendering:pixelated">
+    <p>相対パスのCSS・画像を読み込みます。</p>
+  </section>
+  <section class="slide" data-pptx-slide style="display:none">
+    <div class="gradient"></div>
+    <h1>二枚目：装飾と文字を分離</h1>
+    <p>グラデーションの上でも文字は編集可能。</p>
+  </section>
+</body>
+</html>

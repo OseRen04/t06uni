@@ -28,8 +28,8 @@ export function Timetable({ courses, semester, onSemesterChange, editMode, onTog
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
     >
       {/* Header */}
-      <div className="bg-white pt-12 pb-3 px-4" style={{ boxShadow: "0 1px 0 #E8EAED" }}>
-        <div className="flex items-center justify-between">
+      <div className="grid grid-cols-2 gap-x-2 bg-white pt-12 pb-3 px-4" style={{ boxShadow: "0 1px 0 #E8EAED" }}>
+        <div className="col-span-2 flex items-center justify-between">
           <div>
             <h1 ref={headingRef} tabIndex={-1} data-focus-fallback style={{ fontSize: 20, fontWeight: 700, color: "#202124" }}>時間割</h1>
             <p style={{ fontSize: 12, color: "#5F6368" }}>2026年度</p>
@@ -46,31 +46,32 @@ export function Timetable({ courses, semester, onSemesterChange, editMode, onTog
             {editMode ? "完了" : "削除・編集"}
           </button>
         </div>
+        <div className="mt-3 flex self-center rounded-xl p-1" style={{ backgroundColor: "#F1F3F4" }} role="group" aria-label="学期">
+          {(["前期", "後期"] as const).map(value => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={semester === value}
+              onClick={() => onSemesterChange(value)}
+              className="flex-1 rounded-lg py-2"
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                color: semester === value ? "#185ABC" : "#5F6368",
+                backgroundColor: semester === value ? "white" : "transparent",
+                boxShadow: semester === value ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
+              }}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
 
-        <div className="flex items-center gap-2 mt-3">
-          <div className="flex flex-1 rounded-xl p-1" style={{ backgroundColor: "#F1F3F4" }} role="group" aria-label="学期">
-            {(["前期", "後期"] as const).map(value => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={semester === value}
-                onClick={() => onSemesterChange(value)}
-                className="flex-1 rounded-lg py-2"
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: semester === value ? "#185ABC" : "#5F6368",
-                  backgroundColor: semester === value ? "white" : "transparent",
-                  boxShadow: semester === value ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
-                }}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
+        {/* 授業の登録は空きコマから開く */}
+        <div className="grid gap-2 mt-3">
           <button
             onClick={onOpenCampusSearch}
-            className="flex flex-1 items-center justify-center gap-1.5 py-2.5 rounded-xl"
+            className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl"
             style={{ backgroundColor: "#E8F0FE", minHeight: 44 }}
           >
             <MapPin size={15} color="#1967D2" aria-hidden="true" />
@@ -80,7 +81,7 @@ export function Timetable({ courses, semester, onSemesterChange, editMode, onTog
 
         {/* 編集モード中であることと、できる操作を文字で伝える(色だけに頼らない) */}
         {editMode && (
-          <p className="mt-2 px-3 py-2 rounded-lg" style={{ fontSize: 13, color: "#A50E0E", backgroundColor: "#FCE8E6" }} role="status">
+          <p className="col-span-2 mt-2 px-3 py-2 rounded-lg" style={{ fontSize: 13, color: "#A50E0E", backgroundColor: "#FCE8E6" }} role="status">
             削除・編集モード:講義の右上の×で削除、講義をタップして内容を変更できます
           </p>
         )}

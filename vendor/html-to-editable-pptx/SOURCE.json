@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/Hasasasa/html-to-editable-pptx",
+  "commit": "17c1dbb76e958543dc2741a7d50ca374354f33b7",
+  "license": "MIT",
+  "files": {
+    "LICENSE": "2c660995fdf9061243c0e83cf52a26d5b05a77eb15aa16a9d838992ba8cd56a1",
+    "_js_snippets.py": "970aa0ff01f133b53738f12ea4936211218f8aa629ac6cd3af1048cc22d03fa6",
+    "adapters.py": "4891cc00a72103c83f7d359eebe5d3eb7173b768e3ca9058ecb44ed83f228f52",
+    "assemble.py": "55030564b50856627e47cbbd633af1a6b8098af7c093161c96b5ef956133513b",
+    "embed_fonts.py": "cdb177adbd5240419f06cdc246621b5da0fb12a91dd86c2c9fcbf88e6d6f2c4f",
+    "font_paths.py": "7e9cbab171b6d03b9dc6cef817e8f9bcb7fc627c89b0c4c3fead78f7e026daf0",
+    "measure.py": "30e49fb982c9115d8731766da712d69f21fee477362ddd086e02d390c624d848",
+    "text_utils.py": "1d3a8041bbf57b96ae2977b60737bcc6b215394a9fade7c4983563356eca17ba"
+  },
+  "upstream_path": "Pythonファイルはscripts/、LICENSEはリポジトリ直下",
+  "modifications": "Pythonのコメント・docstringと、埋め込みJavaScript/CSSのコメントを日本語化。処理・実行時文字列は変更なし。プロジェクト固有の動作補正はscripts/pptx_engine.pyに集約。",
+  "upstream_files": {
+    "LICENSE": "2c660995fdf9061243c0e83cf52a26d5b05a77eb15aa16a9d838992ba8cd56a1",
+    "_js_snippets.py": "feefd949bd1d259ab6e1a7959bf2615244870cf59aeb54489781e63c6b3cb400",
+    "adapters.py": "21177a85afb8329c9bb4323e73970f63984927653d1b60bb89ec62ca28038f12",
+    "assemble.py": "db4e6a9c305336bab882534cf31931caa7e4f431c7ef2ebcca2c481b838713da",
+    "embed_fonts.py": "e53e1d986183cd2a855f5b55d2697a8c2ad8bc90377d109d907fa187b5a939a3",
+    "font_paths.py": "45e84ffd0608e01254953a8542c1d179209f5affb5877d169c45f43917480d45",
+    "measure.py": "6a220586a670f02dd7eeda1ed8fdac83313de2e9fc8fa4c9eb9bebc25ee4d78d",
+    "text_utils.py": "c1cabbc529fffbad6f7fb14c01c39f788ad6257415bbb3a4b0c6a44ace666f8a"
+  }
+}

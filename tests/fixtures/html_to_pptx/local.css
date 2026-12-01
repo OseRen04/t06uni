@@ -1,0 +1,6 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+.slide { position: relative; width: 960px; height: 540px; background: white; }
+h1 { position: absolute; left: 80px; top: 50px; margin: 0; font: bold 32px/1.3 "Hiragino Sans", "Yu Gothic", sans-serif; color: #234567; }
+p { position: absolute; left: 80px; top: 350px; margin: 0; font: 24px/1.5 "Hiragino Sans", "Yu Gothic", sans-serif; color: #123456; }
+.gradient { position: absolute; inset: 0; background: linear-gradient(120deg, #f0f8ff, #e5e7ff); }
