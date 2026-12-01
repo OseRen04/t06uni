@@ -96,6 +96,12 @@ npm run dev  # 開発サーバーを起動(Vite)
 
 本番ビルドはルートで `npm run build`（`frontend/dist/` に出力）。`frontend` 内から `npm run dev`・`npm run build` を実行することもできる。
 
+### PWA
+
+iPhone では Safari の共有メニューから「ホーム画面に追加」を選び、「ウェブアプリとして開く」が表示されたらオンにする。Android の Chrome ではメニューから「ホーム画面に追加」→「インストール」を選ぶ。
+
+オンラインで一度開いて画面のキャッシュが完了すると、オフラインでもアプリを起動できる。授業一覧と時間割は同梱のサンプルデータを使い、時間割の編集は再起動すると初期状態に戻る。
+
 ## Skillについて
 
 リポジトリのルートにある `.claude/skills/` に、Claude Code がドキュメント作成時に使うSkillを用意している。HTML → PPTXはCodex向けの `.agents/skills/` からも利用できる。
