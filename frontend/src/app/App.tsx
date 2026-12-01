@@ -57,6 +57,7 @@ export default function App() {
   const [editingId, setEditingId] = useState<string | null>(null);
   // キャンパス自由検索で最後に検索した語(地図から戻ったときに結果を出し直す)
   const [campusQuery, setCampusQuery] = useState("");
+  const [campusBuilding, setCampusBuilding] = useState<string | null>(null);
   // 削除の確認ダイアログで確認中の講義
   const [pendingDelete, setPendingDelete] = useState<Course | null>(null);
   // 4.1.3 ステータスメッセージ:登録・保存・削除の結果を画面に出し、読み上げもする
@@ -156,7 +157,7 @@ export default function App() {
                 onToggleEditMode={() => setEditMode(e => !e)}
                 onSelectCourse={openCourse}
                 onOpenSearch={openSearch}
-                onOpenCampusSearch={() => { setCampusQuery(""); setScreen("campusSearch"); }}
+                onOpenCampusSearch={() => { setCampusQuery(""); setCampusBuilding(null); setScreen("campusSearch"); }}
                 onEditCourse={openEdit}
                 onDeleteCourse={setPendingDelete}
               />
@@ -193,6 +194,8 @@ export default function App() {
                 key="campusSearch"
                 courses={courses}
                 initialQuery={campusQuery}
+                selectedBuilding={campusBuilding}
+                onSelectBuilding={setCampusBuilding}
                 onSearch={setCampusQuery}
                 onSelectPlace={openPlace}
                 onBack={backToTimetable}
