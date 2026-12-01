@@ -33,6 +33,7 @@ const INITIAL_COURSES: Course[] = [
 ];
 
 type Screen = "timetable" | "search" | "edit" | "campusSearch" | "campus" | "floor";
+type Term = "前期" | "後期";
 
 // 2.4.2 ページタイトル:画面ごとにタブ・読み上げのタイトルを変える
 const SCREEN_TITLES: Record<Screen, string> = {
@@ -48,7 +49,12 @@ const SCREEN_TITLES: Record<Screen, string> = {
 type Target = { destination: Destination; courseId?: string; from: Screen };
 
 export default function App() {
-  const [courses, setCourses] = useState<Course[]>(INITIAL_COURSES);
+  const [term, setTerm] = useState<Term>("前期");
+  const [coursesByTerm, setCoursesByTerm] = useState<Record<Term, Course[]>>({
+    前期: INITIAL_COURSES,
+    後期: [],
+  });
+  const courses = coursesByTerm[term];
   const [target, setTarget] = useState<Target | null>(null);
   const [screen, setScreen] = useState<Screen>("timetable");
   const [editMode, setEditMode] = useState(false);
@@ -73,6 +79,10 @@ export default function App() {
   useEffect(() => {
     document.title = `${SCREEN_TITLES[screen]} | キャンパス授業ナビ`;
   }, [screen]);
+
+  const setCourses = (update: (current: Course[]) => Course[]) => {
+    setCoursesByTerm(current => ({ ...current, [term]: update(current[term]) }));
+  };
 
   const addCourse = (data: NewCourse) => {
     const color = COLORS[courses.length % COLORS.length];
@@ -153,6 +163,11 @@ export default function App() {
               <Timetable
                 key="tt"
                 courses={courses}
+                term={term}
+                onToggleTerm={() => {
+                  setTerm(current => current === "前期" ? "後期" : "前期");
+                  setEditMode(false);
+                }}
                 editMode={editMode}
                 onToggleEditMode={() => setEditMode(e => !e)}
                 onSelectCourse={openCourse}

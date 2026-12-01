@@ -6,6 +6,8 @@ import { DAYS, PERIODS, formatDay, formatRoom, formatSlot } from "../lib/schedul
 
 type Props = {
   courses: Course[];
+  term: "前期" | "後期";
+  onToggleTerm: () => void;
   editMode: boolean;
   onToggleEditMode: () => void;
   onSelectCourse: (c: Course) => void;
@@ -15,7 +17,7 @@ type Props = {
   onDeleteCourse: (c: Course) => void;                     // 確認ダイアログを開く(削除そのものは確認後)
 };
 
-export function Timetable({ courses, editMode, onToggleEditMode, onSelectCourse, onOpenSearch, onOpenCampusSearch, onEditCourse, onDeleteCourse }: Props) {
+export function Timetable({ courses, term, onToggleTerm, editMode, onToggleEditMode, onSelectCourse, onOpenSearch, onOpenCampusSearch, onEditCourse, onDeleteCourse }: Props) {
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
   const getCourse = (day: number, period: number) =>
     courses.find(c => c.day === day && c.period === period);
@@ -30,19 +32,28 @@ export function Timetable({ courses, editMode, onToggleEditMode, onSelectCourse,
         <div className="flex items-center justify-between">
           <div>
             <h1 ref={headingRef} tabIndex={-1} data-focus-fallback style={{ fontSize: 20, fontWeight: 700, color: "#202124" }}>時間割</h1>
-            <p style={{ fontSize: 12, color: "#5F6368" }}>2026年度 前期</p>
+            <p aria-live="polite" style={{ fontSize: 12, color: "#5F6368" }}>2026年度 {term}</p>
           </div>
-          <button
-            onClick={onToggleEditMode}
-            className="px-4 py-2 rounded-xl"
-            style={{
-              fontSize: 14, fontWeight: 700,
-              backgroundColor: editMode ? "#C5221F" : "#F1F3F4",
-              color: editMode ? "white" : "#3C4043",
-            }}
-          >
-            {editMode ? "削除を終える" : "削除"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleTerm}
+              className="px-3 py-2 rounded-xl text-sm font-bold bg-[#E8F0FE] text-[#1967D2]"
+            >
+              {term === "前期" ? "後期に切り替え" : "前期に切り替え"}
+            </button>
+            <button
+              onClick={onToggleEditMode}
+              className="px-4 py-2 rounded-xl"
+              style={{
+                fontSize: 14, fontWeight: 700,
+                backgroundColor: editMode ? "#C5221F" : "#F1F3F4",
+                color: editMode ? "white" : "#3C4043",
+              }}
+            >
+              {editMode ? "削除を終える" : "削除"}
+            </button>
+          </div>
         </div>
 
         {/* 授業の登録は空きコマから開く */}
