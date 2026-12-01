@@ -122,8 +122,13 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
                 </button>
               </h2>
 
-              <ul>
-                {g.rooms.map(p => {
+              {Array.from(new Set(g.rooms.map(p => p.floor))).sort((a, b) => (a ?? 0) - (b ?? 0)).map(floor => (
+                <details key={`${g.building}-${floor}`} className="border-b border-gray-200">
+                  <summary className="px-5 py-3 cursor-pointer" style={{ fontSize: 15, fontWeight: 700, color: "#3C4043", minHeight: 44 }}>
+                    {floor === undefined ? "階不明" : `${floor}F`}（{g.rooms.filter(p => p.floor === floor).length}教室）
+                  </summary>
+                  <ul>
+                {g.rooms.filter(p => p.floor === floor).map(p => {
                   const using = coursesIn(p);
                   return (
                     <li key={p.key}>
@@ -151,7 +156,9 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
                     </li>
                   );
                 })}
-              </ul>
+                  </ul>
+                </details>
+              ))}
             </section>
           ))}
         </div>
