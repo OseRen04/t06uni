@@ -372,3 +372,31 @@ describe("時間割", () => {
     expect(again.body.entries).toHaveLength(10);
   });
 });
+
+it("地図や階が未登録でも教室を検索し、授業を時間割に登録できる", async () => {
+  const building = "地図未登録テスト棟";
+  const user = newUser();
+  await pool.query("INSERT INTO buildings (id, sort_order, has_classrooms) VALUES ($1, 99, true)", [building]);
+  try {
+    await pool.query("INSERT INTO rooms (id, building_id, room_number) VALUES ('room_test_unknown', $1, 'ホール')", [building]);
+    await pool.query(`INSERT INTO catalog_courses (id, term_id, name, professor, day, period, room_id)
+      VALUES ('cat_test_unknown', '2026-2', 'テスト科目', '教員', 0, 1, 'room_test_unknown')`);
+    const buildings = await call("GET", "/api/v1/buildings");
+    expect(buildings.body.items.find((b: { id: string }) => b.id === building))
+      .toMatchObject({ x: null, door: null, access: null });
+    const catalog = await call("GET", "/api/v1/catalog?termId=2026-2&q=テスト科目");
+    expect(catalog.body.items).toMatchObject([{ building, floor: null, roomNumber: "ホール" }]);
+    const result = await call("POST", "/api/v1/me/timetable/entries", {
+      user, body: { termId: "2026-2", catalogId: "cat_test_unknown" },
+    });
+    expect(result.status).toBe(201);
+    expect(result.body.entry).toMatchObject({ catalogId: "cat_test_unknown", building, floor: null });
+    const places = await call("GET", "/api/v1/places?termId=2026-2&buildingId=" + encodeURIComponent(building), { user });
+    expect(places.body.items[1]).toMatchObject({ floor: null, usedBy: [{ entryId: result.body.entry.id }] });
+  } finally {
+    await pool.query("DELETE FROM users WHERE id = $1", [user]);
+    await pool.query("DELETE FROM catalog_courses WHERE id = 'cat_test_unknown'");
+    await pool.query("DELETE FROM rooms WHERE id = 'room_test_unknown'");
+    await pool.query("DELETE FROM buildings WHERE id = $1", [building]);
+  }
+});

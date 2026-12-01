@@ -5,7 +5,7 @@ export type Course = {
   name: string;
   semester: Semester;
   building: string;
-  floor: number;
+  floor: number | null;
   roomNumber: string;
   professor: string;
   period: number; // 1–5
@@ -19,6 +19,6 @@ export type NewCourse = Omit<Course, "id" | "color" | "semester">;
 // 時間割の講義から開くときも、キャンパス自由検索から開くときもこの形で渡す
 export type Destination = {
   building: string;
-  floor?: number;
+  floor?: number | null;
   roomNumber?: string;
 };

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CheckCircle2 } from "lucide-react";
+import { hosted } from "./data/hosted";
+import { ScreenHeader } from "./components/common";
 import type { Course, Destination, NewCourse, Semester } from "./types";
 import { Timetable } from "./components/Timetable";
 import { CampusMap } from "./components/CampusMap";
@@ -19,7 +21,7 @@ const COLORS = [
   "#FCA5A5","#6EE7B7","#FCD34D","#A5B4FC","#FDBA74",
 ];
 
-const INITIAL_COURSES: Course[] = [
+const INITIAL_COURSES: Course[] = hosted ? [] : [
   { id:"c1",  name:"マーケティング・マネジメント", semester:"前期", building:"学部棟",  floor:2, roomNumber:"203",  professor:"田中 教授",   period:1, day:0, color:"#F9A8D4" },
   { id:"c2",  name:"経営学概論",                   semester:"前期", building:"学部棟",  floor:3, roomNumber:"302",  professor:"佐藤 教授",   period:2, day:0, color:"#93C5FD" },
   { id:"c3",  name:"情報処理入門",                  semester:"前期", building:"研究棟A", floor:1, roomNumber:"105",  professor:"山田 准教授", period:1, day:1, color:"#86EFAC" },
@@ -49,7 +51,7 @@ type Target = { destination: Destination; courseId?: string; from: Screen };
 
 export default function App() {
   const [courses, setCourses] = useState<Course[]>(INITIAL_COURSES);
-  const [semester, setSemester] = useState<Semester>("前期");
+  const [semester, setSemester] = useState<Semester>(hosted && (new Date().getMonth() >= 9 || new Date().getMonth() < 3) ? "後期" : "前期");
   const [target, setTarget] = useState<Target | null>(null);
   const [screen, setScreen] = useState<Screen>("timetable");
   const [editMode, setEditMode] = useState(false);
@@ -172,6 +174,7 @@ export default function App() {
             {screen === "search" && (
               <CourseSearchScreen
                 key="search"
+                semester={semester}
                 existingCourses={semesterCourses}
                 initialDay={searchSlot.day}
                 initialPeriod={searchSlot.period}
@@ -208,7 +211,13 @@ export default function App() {
                 onBack={backToTimetable}
               />
             )}
-            {screen === "campus" && target && (
+            {screen === "campus" && target && hosted && (
+              <section className="h-full bg-white">
+                <ScreenHeader title={target.destination.building} onBack={() => setScreen(target.from)} backLabel="戻る" />
+                <p className="p-5">{target.destination.roomNumber}　地図案内は準備中です。</p>
+              </section>
+            )}
+            {screen === "campus" && target && !hosted && (
               <CampusMap
                 key="cm"
                 destination={target.destination}

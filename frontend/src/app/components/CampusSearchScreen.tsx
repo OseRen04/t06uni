@@ -2,9 +2,11 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { Building2, CalendarDays, ChevronRight, MapPin, Search } from "lucide-react";
 import type { Course } from "../types";
+import { hosted } from "../data/hosted";
+import { usePublicList } from "../hooks/usePublicList";
 import { CAMPUS_BUILDINGS } from "../data/campus";
 import { searchPlaces, type Place } from "../data/places";
-import { formatSlot } from "../lib/schedule";
+import { formatFloor, formatSlot } from "../lib/schedule";
 import { tokenize } from "../lib/search";
 import { Highlight } from "./Highlight";
 import { Chip, ChipGroup, ScreenHeader, TextField } from "./common";
@@ -33,7 +35,14 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
     onSearch(q);
   };
 
-  const results = searchPlaces(submitted, courses, selectedBuilding);
+  const buildings = usePublicList<{ id: string }>("buildings?limit=200");
+  const queryParams = new URLSearchParams();
+  if (submitted.trim()) queryParams.set("q", submitted.trim());
+  if (selectedBuilding) queryParams.set("buildingId", selectedBuilding);
+  const api = usePublicList<Omit<Place, "building"> & { buildingId: string }>(
+    queryParams.size ? "places?" + queryParams : null,
+  );
+  const results = hosted ? api.items.map(p => ({ ...p, building: p.buildingId })) : searchPlaces(submitted, courses, selectedBuilding);
   const tokens = tokenize(submitted);
   const hasSearch = tokens.length > 0 || selectedBuilding !== null;
 
@@ -63,7 +72,7 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
         {/* 検索欄 */}
         <div className="px-5 pt-1 pb-4 space-y-4" style={{ borderBottom: "1px solid #DADCE0" }}>
           <form role="search" aria-label="教室・棟の検索" className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); search(); }}>
-            <TextField label="教室名・棟の名前" value={query} onChange={setQuery} placeholder="例:104、学部棟" icon={<MapPin size={16} color="#5F6368" />} />
+            <TextField label="教室名・棟の名前" value={query} onChange={setQuery} placeholder="教室番号、棟名" icon={<MapPin size={16} color="#5F6368" />} />
             <button
               type="submit"
               className="flex items-center gap-1 px-4 rounded-xl flex-shrink-0"
@@ -77,7 +86,7 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
           {/* 文字を打たずに棟から探せるようにする */}
           <ChipGroup label="棟から探す">
             <Chip label="すべての棟" selected={selectedBuilding === null} onClick={() => onSelectBuilding(null)} />
-            {CAMPUS_BUILDINGS.map(b => (
+            {(hosted ? buildings.items : CAMPUS_BUILDINGS).map(b => (
               <Chip key={b.id} label={b.id} selected={selectedBuilding === b.id} onClick={() => onSelectBuilding(b.id)} />
             ))}
           </ChipGroup>
@@ -87,7 +96,10 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
         <div className="pb-8">
           {/* 件数(検索のたびに読み上げる) */}
           <div role="status" aria-live="polite">
-            {hasSearch && (
+            {buildings.error && <p className="p-4">棟一覧を取得できません。 <button onClick={buildings.retry}>再試行</button></p>}
+            {api.error && <p className="p-4">教室を検索できません。 <button onClick={api.retry}>再試行</button></p>}
+            {api.loading && <p className="p-4">教室を検索中です。</p>}
+            {hasSearch && !api.loading && !api.error && (
               <p className="px-5 py-2" style={{ fontSize: 13, fontWeight: 700, color: "#3C4043", backgroundColor: "#F8F9FA", borderBottom: "1px solid #DADCE0" }}>
                 {selectedBuilding ? `${selectedBuilding}：` : ""}{submitted.trim() ? `「${submitted.trim()}」の` : ""}検索結果 {results.length}件
               </p>
@@ -103,7 +115,7 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
             </div>
           )}
 
-          {hasSearch && results.length === 0 && (
+          {hasSearch && !api.loading && !api.error && results.length === 0 && (
             <p className="px-5 py-10 text-center">該当する教室・棟がありません。検索条件を変更してください。</p>
           )}
           {hasSearch && groups.map(g => (
@@ -128,7 +140,7 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
                 // 検索のたびに階を開き直し、結果の表示後は手動で開閉できるようにする。
                 <details key={`${g.building}-${floor}-${searchAttempt}`} open={tokens.length > 0} className="border-b border-gray-200">
                   <summary className="px-5 py-3 cursor-pointer" style={{ fontSize: 15, fontWeight: 700, color: "#3C4043", minHeight: 44 }}>
-                    {floor === undefined ? "階不明" : `${floor}F`}（{g.rooms.filter(p => p.floor === floor).length}教室）
+                    {floor == null ? "階未登録" : `${floor}F`}（{g.rooms.filter(p => p.floor === floor).length}教室）
                   </summary>
                   <ul>
                 {g.rooms.filter(p => p.floor === floor).map(p => {
@@ -144,7 +156,7 @@ export function CampusSearchScreen({ courses, initialQuery, selectedBuilding, on
                         <div className="flex-1 min-w-0">
                           <p style={{ fontSize: 16, fontWeight: 700, color: "#202124" }}>
                             <Highlight text={p.title} tokens={tokens} />
-                            <span style={{ fontSize: 13, fontWeight: 400, color: "#5F6368" }}>　{p.floor}F</span>
+                            <span style={{ fontSize: 13, fontWeight: 400, color: "#5F6368" }}>　{formatFloor(p.floor ?? null)}</span>
                             <span className="sr-only">({p.building})。地図で見る</span>
                           </p>
                           {using.map(c => (

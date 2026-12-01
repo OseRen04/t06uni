@@ -2,6 +2,8 @@ import { useId, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { AlertCircle } from "lucide-react";
 import type { Course, NewCourse } from "../types";
+import { hosted } from "../data/hosted";
+import { usePublicList } from "../hooks/usePublicList";
 import { CLASSROOM_BUILDINGS } from "../data/campus";
 import { DAYS, PERIODS, formatDay, formatPeriod, formatSlot } from "../lib/schedule";
 import { Chip, ChipGroup, ScreenHeader, TextField } from "./common";
@@ -15,6 +17,8 @@ type Props = {
 
 // 登録済みの講義の内容を変更する画面(新しい講義の登録は CourseSearchScreen から)
 export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }: Props) {
+  const buildings = usePublicList<{ id: string; hasClassrooms: boolean }>("buildings?limit=200");
+  const choices = hosted ? buildings.items.filter(b => b.hasClassrooms).map(b => b.id) : CLASSROOM_BUILDINGS;
   const [name, setName] = useState(editing.name);
   const [building, setBuilding] = useState(editing.building);
   const [floor, setFloor] = useState(editing.floor);
@@ -82,7 +86,7 @@ export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }:
             {showErrors && nameError && <FieldError id={nameErrorId}>{nameError}</FieldError>}
           </div>
 
-          <TextField label="担当教員" value={professor} onChange={setProfessor} placeholder="例:田中 教授" />
+          <TextField label="担当教員" value={professor} onChange={setProfessor} placeholder="教員名" />
 
           <div data-conflict={!!conflict}>
             <ChipGroup label="曜日" describedBy={conflict ? conflictId : undefined}>
@@ -107,13 +111,14 @@ export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }:
           </div>
 
           <ChipGroup label="棟">
-            {CLASSROOM_BUILDINGS.map(b => (
+            {Array.from(new Set([...choices, editing.building])).map(b => (
               <Chip key={b} label={b} selected={building === b} onClick={() => setBuilding(b)} />
             ))}
           </ChipGroup>
 
           <ChipGroup label="階">
-            {[1, 2, 3, 4].map(f => (
+            {editing.floor === null && <Chip label="階未登録" selected={floor === null} onClick={() => setFloor(null)} />}
+            {Array.from(new Set([1, 2, 3, 4, ...(editing.floor === null ? [] : [editing.floor])])).sort((a, b) => a - b).map(f => (
               <Chip key={f} label={`${f}F`} selected={floor === f} onClick={() => setFloor(f)} grow ariaLabel={`${f}階`} />
             ))}
           </ChipGroup>

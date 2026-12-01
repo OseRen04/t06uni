@@ -17,9 +17,9 @@ master.get("/terms", async c => {
 });
 
 type BuildingRow = {
-  id: string; order: number; x: number; y: number; w: number; h: number;
-  labelX: number; labelY: number; pinX: number; pinY: number;
-  doorX: number; doorY: number; accessX: number; accessY: number; hasClassrooms: boolean;
+  id: string; order: number; x: number | null; y: number | null; w: number | null; h: number | null;
+  labelX: number | null; labelY: number | null; pinX: number | null; pinY: number | null;
+  doorX: number | null; doorY: number | null; accessX: number | null; accessY: number | null; hasClassrooms: boolean;
 };
 
 master.get("/buildings", async c => {
@@ -33,8 +33,8 @@ master.get("/buildings", async c => {
   );
   const items = rows.map(({ doorX, doorY, accessX, accessY, ...b }) => ({
     ...b,
-    door: { x: doorX, y: doorY },
-    access: { x: accessX, y: accessY },
+    door: doorX === null ? null : { x: doorX, y: doorY },
+    access: accessX === null ? null : { x: accessX, y: accessY },
   }));
   return c.json(toPageResult(items, page));
 });
@@ -50,11 +50,11 @@ master.get("/rooms", async c => {
   if (building.rowCount === 0) throw notFound(`棟「${q.buildingId}」はありません`);
 
   // 教室番号の自然順(101 → 102 → 110)は SQL で書きにくいので、棟の教室を全部読んで並べる(1 棟あたり数十件)
-  const { rows } = await pool.query<{ id: string; buildingId: string; floor: number; roomNumber: string }>(
+  const { rows } = await pool.query<{ id: string; buildingId: string; floor: number | null; roomNumber: string }>(
     `SELECT id, building_id AS "buildingId", floor, room_number AS "roomNumber" FROM rooms WHERE building_id = $1`,
     [q.buildingId],
   );
-  rows.sort((a, b) => a.floor - b.floor || compareRoomNumber(a.roomNumber, b.roomNumber) || a.id.localeCompare(b.id));
+  rows.sort((a, b) => (a.floor ?? Infinity) - (b.floor ?? Infinity) || compareRoomNumber(a.roomNumber, b.roomNumber) || a.id.localeCompare(b.id));
   return c.json(slicePage(rows, page));
 });
 

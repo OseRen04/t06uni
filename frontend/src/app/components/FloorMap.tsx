@@ -2,7 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { Clock, MapPin } from "lucide-react";
 import type { Course, Destination } from "../types";
-import { formatRoom, formatSlotWithTime } from "../lib/schedule";
+import { formatFloor, formatRoom, formatSlotWithTime } from "../lib/schedule";
 import { ScreenHeader } from "./common";
 
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
 
 export function FloorMap({ destination, course, onBack }: Props) {
   const [selectedFloor, setSelectedFloor] = useState(destination.floor ?? 1);
-  const floor = destination.floor ?? selectedFloor;
+  const floor = destination.floor === undefined ? selectedFloor : destination.floor;
   const roomText = destination.roomNumber ? formatRoom(destination.roomNumber) : undefined;
 
   return (
@@ -23,7 +23,7 @@ export function FloorMap({ destination, course, onBack }: Props) {
       transition={{ type: "spring", damping: 28, stiffness: 260 }}
     >
       <ScreenHeader
-        title={`${destination.building} ${floor}F`}
+        title={`${destination.building} ${formatFloor(floor)}`}
         subtitle={roomText ? `${roomText}の場所` : "フロアマップ"}
         onBack={onBack}
         backLabel="キャンパスマップに戻る"
@@ -61,12 +61,12 @@ export function FloorMap({ destination, course, onBack }: Props) {
           className="flex flex-col items-center justify-center gap-1.5 rounded-2xl"
           style={{ aspectRatio: "0.85", border: "2px dashed #80868B", backgroundColor: "#F1F3F4" }}
           role="img"
-          aria-label={`フロアマップはまだありません。${destination.building} ${floor}F${roomText ? `、${roomText}` : ""}`}
+          aria-label={`フロアマップはまだありません。${destination.building} ${formatFloor(floor)}${roomText ? `、${roomText}` : ""}`}
         >
           {roomText && <MapPin size={32} color="#C5221F" aria-hidden="true" />}
           <p style={{ fontSize: 18, fontWeight: 700, color: "#5F6368" }}>ここにフロアマップを表示</p>
           <p style={{ fontSize: 13, color: "#5F6368" }}>
-            {destination.building} {floor}F の図{roomText ? `と、${roomText}のピン` : ""}
+            {destination.building} {formatFloor(floor)} の図{roomText ? `と、${roomText}のピン` : ""}
           </p>
         </div>
 
@@ -74,7 +74,7 @@ export function FloorMap({ destination, course, onBack }: Props) {
         <div className="bg-white rounded-2xl px-4 py-3.5 space-y-1" style={{ border: "1px solid #E8EAED" }}>
           {course && <p style={{ fontSize: 16, fontWeight: 700, color: "#202124" }}>{course.name}</p>}
           <p style={{ fontSize: 14, color: "#3C4043" }}>
-            {destination.building} {floor}F{roomText ? ` ${roomText}` : ""}
+            {destination.building} {formatFloor(floor)}{roomText ? ` ${roomText}` : ""}
           </p>
           {course && (
             <div className="flex items-center gap-1.5">

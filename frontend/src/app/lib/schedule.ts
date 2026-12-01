@@ -1,8 +1,16 @@
 // 曜日・時限の表記はすべてこのファイルの関数を通して作る(画面ごとに表記がずれないようにする)
 
+import { hosted } from "../data/hosted";
+
 export const DAYS = ["月", "火", "水", "木", "金"];
 
-export const PERIODS = [
+export const PERIODS = hosted ? [
+  { period: 1, start: "8:30",  end: "10:10" },
+  { period: 2, start: "10:25", end: "12:05" },
+  { period: 3, start: "13:00", end: "14:40" },
+  { period: 4, start: "14:55", end: "16:35" },
+  { period: 5, start: "16:50", end: "18:30" },
+] : [
   { period: 1, start: "8:50",  end: "10:20" },
   { period: 2, start: "10:30", end: "12:00" },
   { period: 3, start: "13:00", end: "14:30" },
@@ -33,6 +41,8 @@ export const formatSlotWithTime = (day: number, period: number) =>
 export const formatRoom = (roomNumber: string) =>
   /^[\dA-Z]+$/i.test(roomNumber) ? `${roomNumber}号室` : roomNumber;
 
+export const formatFloor = (floor: number | null) => floor === null ? "階未登録" : `${floor}F`;
+
 /** 「学部棟 1F 104号室」 */
-export const formatLocation = (c: { building: string; floor: number; roomNumber: string }) =>
-  `${c.building} ${c.floor}F ${formatRoom(c.roomNumber)}`;
+export const formatLocation = (c: { building: string; floor: number | null; roomNumber: string }) =>
+  `${c.building} ${formatFloor(c.floor)} ${formatRoom(c.roomNumber)}`;

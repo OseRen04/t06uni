@@ -22,7 +22,7 @@ type UsedBy = { entryId: string; name: string; day: number; period: number };
 type PlaceBuilding = { kind: "building"; key: string; title: string; buildingId: string };
 type PlaceRoom = {
   kind: "room"; key: string; roomId: string | null; title: string;
-  buildingId: string; floor: number; roomNumber: string; usedBy?: UsedBy[];
+  buildingId: string; floor: number | null; roomNumber: string; usedBy?: UsedBy[];
 };
 type Place = PlaceBuilding | PlaceRoom;
 
@@ -30,7 +30,7 @@ type Place = PlaceBuilding | PlaceRoom;
 function matches(p: Place, tokens: string[]) {
   const texts = (p.kind === "building"
     ? [p.buildingId]
-    : [p.title, p.buildingId, p.roomNumber, `${p.floor}F`, `${p.floor}階`]
+    : [p.title, p.buildingId, p.roomNumber, ...(p.floor === null ? [] : [`${p.floor}F`, `${p.floor}階`])]
   ).map(normalize);
   return tokens.every(t => texts.some(x => x.includes(t)));
 }
@@ -52,7 +52,7 @@ places.get("/", async c => {
   if (buildingId && buildings.rows.length === 0) throw notFound(`棟「${buildingId}」はありません`);
   const order = new Map(buildings.rows.map(b => [b.id, b.sort_order]));
 
-  const rooms = await pool.query<{ id: string; building_id: string; floor: number; room_number: string }>(
+  const rooms = await pool.query<{ id: string; building_id: string; floor: number | null; room_number: string }>(
     `SELECT id, building_id, floor, room_number FROM rooms WHERE $1::text IS NULL OR building_id = $1`,
     [buildingId],
   );
@@ -69,7 +69,7 @@ places.get("/", async c => {
   if (user) {
     const termId = q.termId ?? (await currentTermId());
     const entries = termId === null ? [] : (await pool.query<{
-      id: string; name: string; day: number; period: number; building: string; floor: number; room_number: string;
+      id: string; name: string; day: number; period: number; building: string; floor: number | null; room_number: string;
     }>(
       `SELECT id, name, day, period, building, floor, room_number FROM timetable_entries
        WHERE user_id = $1 AND term_id = $2 AND ($3::text IS NULL OR building = $3)
@@ -77,7 +77,7 @@ places.get("/", async c => {
       [user.id, termId, buildingId],
     )).rows;
 
-    const roomKey = (b: string, f: number, n: string) => `${b}\u0000${f}\u0000${n}`;
+    const roomKey = (b: string, f: number | null, n: string) => `${b}\u0000${f}\u0000${n}`;
     const byKey = new Map<string, PlaceRoom>();
     for (const p of list) if (p.kind === "room") byKey.set(roomKey(p.buildingId, p.floor, p.roomNumber), p);
 
@@ -105,7 +105,7 @@ places.get("/", async c => {
       a.buildingId.localeCompare(b.buildingId, "ja") ||
       (a.kind === "building" ? 0 : 1) - (b.kind === "building" ? 0 : 1) ||
       (a.kind === "room" && b.kind === "room"
-        ? a.floor - b.floor || compareRoomNumber(a.roomNumber, b.roomNumber)
+        ? (a.floor ?? Infinity) - (b.floor ?? Infinity) || compareRoomNumber(a.roomNumber, b.roomNumber)
         : 0),
     );
 
