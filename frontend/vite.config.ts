@@ -20,7 +20,13 @@ function figmaAssetResolver() {
   }
 }
 
-export default defineConfig({
+function apiProxyForMode(mode: string) {
+  const apiTarget = mode === 'production-data' ? 'https://t06uni.vercel.app' : 'http://localhost:8787'
+  const proxy = { target: apiTarget, changeOrigin: true }
+  return { '/api': proxy, '/healthz': proxy }
+}
+
+export default defineConfig(({ mode }) => ({
   root: frontendRoot,
   define: {
     __CAMPUS_HOSTED__: hosted,
@@ -65,14 +71,10 @@ export default defineConfig({
     },
   },
 
-  // 開発時は /api と /healthz を backend の API サーバー(http://localhost:8787)に転送する
   server: {
-    proxy: {
-      '/api': 'http://localhost:8787',
-      '/healthz': 'http://localhost:8787',
-    },
+    proxy: apiProxyForMode(mode),
   },
 
   // File types to support raw imports. Never add .css, .tsx, or .ts files to this.
   assetsInclude: ['**/*.svg', '**/*.csv'],
-})
+}))

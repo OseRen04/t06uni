@@ -6,6 +6,7 @@ import { ApiClientError, searchCatalogApi } from "../api/client";
 import { DAYS, PERIODS, formatDay, formatLocation, formatPeriod, formatPeriodTime, formatSlot } from "../lib/schedule";
 import { tokenize } from "../lib/search";
 import { Highlight } from "./Highlight";
+import { ScreenshotCourseSearch } from "./ScreenshotCourseSearch";
 import { Chip, ChipGroup, ScreenHeader, TextField } from "./common";
 
 type SearchCriteria = {
@@ -186,6 +187,11 @@ export function CourseSearchScreen({
           </div>
         ) : (
           <>
+            <ScreenshotCourseSearch key={termId} termId={termId} onSearch={courseName => {
+              setName(courseName);
+              setProfessor("");
+              setSubmitted({ name: courseName, professor: "", day, period });
+            }} />
             <form
               role="search"
               aria-label="授業の検索条件"
