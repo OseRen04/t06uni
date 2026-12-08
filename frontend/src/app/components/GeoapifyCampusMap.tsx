@@ -22,6 +22,7 @@ export function GeoapifyCampusMap({ onUnavailable }: Props) {
       center: [35.48656, 133.06822],
       zoom: 17,
       zoomControl: false,
+      zoomAnimation: false,
       trackResize: false,
     });
     control.zoom({
@@ -48,7 +49,6 @@ export function GeoapifyCampusMap({ onUnavailable }: Props) {
     observer.observe(container);
     return () => {
       observer.disconnect();
-      tiles.off();
       campusMap.remove();
     };
   }, [onUnavailable]);
