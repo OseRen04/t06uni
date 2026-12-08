@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { ApiError, sendError } from "./errors.js";
 import { catalog } from "./routes/catalog.js";
+import { maps } from "./routes/maps.js";
 import { master } from "./routes/master.js";
 import { me } from "./routes/me.js";
 import { places } from "./routes/places.js";
@@ -15,6 +16,7 @@ v1.route("/", master);           // /terms・/buildings・/rooms・/rooms/{roomI
 v1.route("/catalog", catalog);
 v1.route("/places", places);
 v1.route("/me", me);
+v1.route("/map", maps);
 app.route("/api/v1", v1);
 
 app.notFound(c => sendError(c, new ApiError("NOT_FOUND", "指定された API はありません")));

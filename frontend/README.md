@@ -101,9 +101,7 @@ npm run dev  # 開発サーバーを起動(Vite)
 
 ### Geoapify の周辺地図
 
-松江キャンパスの周辺地図にはブラウザ公開用のタイル専用キーを使う。Vercel の `t06uni` の Production に `VITE_GEOAPIFY_API_KEY` を設定して再デプロイする。Geoapify 側では `https://t06uni.vercel.app/` を許可リファラーに設定する。徒歩経路用のサーバーキーはバックエンドで管理する。
-
-キーが未設定の場合は構内案内図を表示する。周辺地図から「構内案内図を表示」を押すと、従来の棟案内に切り替わる。
+Vercel の `t06uni` の Production に `GEOAPIFY_API_KEY` を登録し、再デプロイする。ローカルでは API サーバーの起動時に同名の環境変数を設定する。ブラウザは同一オリジンの `/api/v1/map/tiles/…` からタイルを読み込み、バックエンドがキーを付けて Geoapify に接続する。未設定の場合は構内案内図を表示する。
 
 ### PWA
 

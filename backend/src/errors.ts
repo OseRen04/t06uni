@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ZodError } from "zod";
 
-export type ErrorCode = "VALIDATION_FAILED" | "UNAUTHENTICATED" | "NOT_FOUND" | "SLOT_OCCUPIED" | "INTERNAL";
+export type ErrorCode = "VALIDATION_FAILED" | "UNAUTHENTICATED" | "NOT_FOUND" | "SLOT_OCCUPIED" | "INTERNAL" | "MAP_UNAVAILABLE";
 
 const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   VALIDATION_FAILED: 400,
@@ -11,6 +11,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   NOT_FOUND: 404,
   SLOT_OCCUPIED: 409,
   INTERNAL: 500,
+  MAP_UNAVAILABLE: 503,
 };
 
 /** ルートの中で throw すると、app.onError が Error の形で返す */

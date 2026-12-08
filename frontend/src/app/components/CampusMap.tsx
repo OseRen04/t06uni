@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowLeft, Clock, Navigation, Footprints, Compass as CompassIcon } from "lucide-react";
 import type { Course, Destination } from "../types";
@@ -19,7 +19,6 @@ const TREES = [
 const MAP_WIDTH = 390;
 const MAP_HEIGHT = 560;
 const MAP_ZOOM = 1.3;
-const GEOAPIFY_API_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY?.trim();
 
 function CurrentLocation({ at, heading, label }: { at: Point; heading: number | null; label: string }) {
   const { x, y } = at;
@@ -78,10 +77,23 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
   const location = useCampusLocation();
   const bld = findBuilding(destination.building);
-  const [mapView, setMapView] = useState<"geoapify" | "schematic" | "unavailable">(
-    GEOAPIFY_API_KEY ? "geoapify" : "schematic",
-  );
-  const showGeoapify = GEOAPIFY_API_KEY && mapView === "geoapify";
+  const [mapView, setMapView] = useState<"checking" | "geoapify" | "schematic" | "disabled" | "unavailable">("checking");
+  useEffect(() => {
+    const controller = new AbortController();
+    async function checkMap() {
+      try {
+        const response = await fetch("/api/v1/map/config", { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const config = await response.json();
+        if (!controller.signal.aborted) setMapView(config.enabled === true ? "geoapify" : "disabled");
+      } catch {
+        if (!controller.signal.aborted) setMapView("unavailable");
+      }
+    }
+    void checkMap();
+    return () => controller.abort();
+  }, []);
+  const showGeoapify = mapView === "geoapify";
   const showUnavailable = useCallback(() => setMapView("unavailable"), []);
   const [viewBox, setViewBox] = useState({
     x: (MAP_WIDTH - MAP_WIDTH / MAP_ZOOM) / 2,
@@ -148,8 +160,10 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
         {destination.building}までのキャンパスマップ
       </h1>
 
-      {showGeoapify ? (
-        <GeoapifyCampusMap apiKey={GEOAPIFY_API_KEY} onUnavailable={showUnavailable} />
+      {mapView === "checking" ? (
+        <div role="status" className="absolute inset-x-0 top-0 bottom-[214px] grid place-items-center text-sm">地図を読み込み中</div>
+      ) : showGeoapify ? (
+        <GeoapifyCampusMap onUnavailable={showUnavailable} />
       ) : (
         <div
           className="absolute inset-0"
@@ -284,7 +298,7 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
           >
             <ArrowLeft size={20} color="#202124" aria-hidden="true" />
           </button>
-          {GEOAPIFY_API_KEY && (
+          {mapView !== "disabled" && mapView !== "checking" && (
             <button
               type="button"
               onClick={() => setMapView(showGeoapify ? "schematic" : "geoapify")}

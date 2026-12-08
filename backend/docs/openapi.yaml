@@ -60,6 +60,42 @@ paths:
                     const: ok
               example: { status: ok }
 
+  /api/v1/map/config:
+    get:
+      operationId: getMapConfig
+      summary: 周辺地図の設定状況を取得する
+      responses:
+        "200":
+          description: 地図タイル用キーが設定されているか
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+
+  /api/v1/map/tiles/{z}/{x}/{tile}:
+    get:
+      operationId: getMapTile
+      summary: 周辺地図の PNG タイルを取得する
+      parameters:
+        - { name: z, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 20 } }
+        - { name: x, in: path, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: tile, in: path, required: true, schema: { type: string }, example: "51699@2x.png" }
+      responses:
+        "200":
+          description: 地図画像
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "503":
+          description: 地図キーが未設定、または地図サービスに接続できない
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/v1/terms:
     get:
       tags: [master]
@@ -547,7 +583,7 @@ components:
 
     ErrorCode:
       type: string
-      enum: [VALIDATION_FAILED, UNAUTHENTICATED, NOT_FOUND, SLOT_OCCUPIED, INTERNAL]
+      enum: [VALIDATION_FAILED, UNAUTHENTICATED, NOT_FOUND, SLOT_OCCUPIED, INTERNAL, MAP_UNAVAILABLE]
     Error:
       type: object
       required: [error]

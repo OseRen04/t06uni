@@ -7,11 +7,10 @@ const ATTRIBUTION =
   '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
 
 type Props = {
-  apiKey: string;
   onUnavailable: () => void;
 };
 
-export function GeoapifyCampusMap({ apiKey, onUnavailable }: Props) {
+export function GeoapifyCampusMap({ onUnavailable }: Props) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -32,7 +31,7 @@ export function GeoapifyCampusMap({ apiKey, onUnavailable }: Props) {
     }).addTo(campusMap);
     campusMap.attributionControl.setPrefix(false);
 
-    const url = `https://maps.geoapify.com/v1/tile/osm-carto/{z}/{x}/{y}{r}.png?apiKey=${encodeURIComponent(apiKey)}`;
+    const url = "/api/v1/map/tiles/{z}/{x}/{y}{r}.png";
     const tiles = tileLayer(url, { attribution: ATTRIBUTION, maxZoom: 20 });
     let hasLoadedTile = false;
     tiles.once("tileload", () => {
@@ -52,7 +51,7 @@ export function GeoapifyCampusMap({ apiKey, onUnavailable }: Props) {
       tiles.off();
       campusMap.remove();
     };
-  }, [apiKey, onUnavailable]);
+  }, [onUnavailable]);
 
   return (
     <div className="absolute inset-x-0 top-0 bottom-[214px] isolate">
