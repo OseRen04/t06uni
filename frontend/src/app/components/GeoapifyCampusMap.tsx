@@ -54,7 +54,7 @@ export function GeoapifyCampusMap({ onUnavailable }: Props) {
   }, [onUnavailable]);
 
   return (
-    <div className="absolute inset-x-0 top-0 bottom-[214px] isolate">
+    <div className="absolute inset-0 isolate">
       <div
         ref={mapRef}
         className="h-full w-full"

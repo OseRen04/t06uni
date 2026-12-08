@@ -23,7 +23,7 @@ maps.get("/tiles/:z/:x/:tile", async c => {
   const url = new URL(`https://maps.geoapify.com/v1/tile/osm-carto/${z}/${x}/${tile}`);
   url.searchParams.set("apiKey", key);
   try {
-    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15000) });
     if (response.ok && response.headers.get("content-type")?.split(";")[0].trim() === "image/png") {
       return new Response(response.body, { headers: {
         "Content-Type": "image/png",

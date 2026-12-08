@@ -163,7 +163,9 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
       {mapView === "checking" ? (
         <div role="status" className="absolute inset-x-0 top-0 bottom-[214px] grid place-items-center text-sm">地図を読み込み中</div>
       ) : showGeoapify ? (
-        <GeoapifyCampusMap onUnavailable={showUnavailable} />
+        <div className="absolute inset-x-0 top-0 bottom-[214px]">
+          <GeoapifyCampusMap onUnavailable={showUnavailable} />
+        </div>
       ) : (
         <div
           className="absolute inset-0"

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CheckCircle2 } from "lucide-react";
 import { hosted } from "./data/hosted";
-import { ScreenHeader } from "./components/common";
+import { HostedCampusMap } from "./components/HostedCampusMap";
 import type { Course, Destination, NewCourse, Semester } from "./types";
 import { Timetable } from "./components/Timetable";
 import { CampusMap } from "./components/CampusMap";
@@ -212,10 +212,7 @@ export default function App() {
               />
             )}
             {screen === "campus" && target && hosted && (
-              <section className="h-full bg-white">
-                <ScreenHeader title={target.destination.building} onBack={() => setScreen(target.from)} backLabel="戻る" />
-                <p className="p-5">{target.destination.roomNumber}　地図案内は準備中です。</p>
-              </section>
+              <HostedCampusMap key="hosted-campus" destination={target.destination} onBack={() => setScreen(target.from)} />
             )}
             {screen === "campus" && target && !hosted && (
               <CampusMap
