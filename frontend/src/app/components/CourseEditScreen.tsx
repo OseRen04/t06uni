@@ -1,27 +1,24 @@
 import { useId, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { AlertCircle } from "lucide-react";
-import type { Course, NewCourse } from "../types";
-import { hosted } from "../data/hosted";
-import { usePublicList } from "../hooks/usePublicList";
-import { CLASSROOM_BUILDINGS } from "../data/campus";
+import type { ApiBuilding, Course, NewCourse } from "../types";
 import { DAYS, PERIODS, formatDay, formatPeriod, formatSlot } from "../lib/schedule";
 import { Chip, ChipGroup, ScreenHeader, TextField } from "./common";
 
 type Props = {
+  buildings: ApiBuilding[];
   existingCourses: Course[];
   editing: Course;
-  onSubmit: (data: NewCourse) => void;
+  saving?: boolean;
+  onSubmit: (data: NewCourse) => void | Promise<void>;
   onBack: () => void;
 };
 
 // 登録済みの講義の内容を変更する画面(新しい講義の登録は CourseSearchScreen から)
-export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }: Props) {
-  const buildings = usePublicList<{ id: string; hasClassrooms: boolean }>("buildings?limit=200");
-  const choices = hosted ? buildings.items.filter(b => b.hasClassrooms).map(b => b.id) : CLASSROOM_BUILDINGS;
+export function CourseEditScreen({ buildings, existingCourses, editing, saving, onSubmit, onBack }: Props) {
   const [name, setName] = useState(editing.name);
   const [building, setBuilding] = useState(editing.building);
-  const [floor, setFloor] = useState(editing.floor);
+  const [floor, setFloor] = useState<number | null>(editing.floor);
   const [roomNumber, setRoomNumber] = useState(editing.roomNumber);
   const [professor, setProfessor] = useState(editing.professor);
   const [day, setDay] = useState(editing.day);
@@ -40,11 +37,22 @@ export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }:
   const roomError = roomNumber.trim() === "" ? "教室番号を入力してください" : null;
   const errors = [nameError, roomError, conflict ? "曜日・時限が他の講義と重なっています" : null].filter(Boolean) as string[];
 
+  const buildingChoices = Array.from(
+    new Set([
+      ...buildings.filter(b => b.hasClassrooms).map(b => b.id),
+      editing.building,
+    ].filter(Boolean)),
+  );
+  const floorChoices = Array.from(
+    new Set([1, 2, 3, 4, 5, 6, 7, ...(editing.floor === null ? [] : [editing.floor])]),
+  ).sort((a, b) => a - b);
+
   // 3.3.1 エラーの特定:保存できない理由を文字で示し、最初の問題の箇所へフォーカスを移す
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (errors.length === 0) {
-      onSubmit({ name: name.trim(), building, floor, roomNumber: roomNumber.trim(), professor: professor.trim(), day, period });
+      void onSubmit({ name: name.trim(), building, floor, roomNumber: roomNumber.trim(), professor: professor.trim(), day, period });
       return;
     }
     setShowErrors(true);
@@ -80,13 +88,13 @@ export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }:
         <div className="space-y-5">
           <div>
             <TextField
-              label="講義名" required value={name} onChange={setName} placeholder="例:マーケティング論"
+              label="講義名" required value={name} onChange={setName} placeholder="例:住まいの科学"
               invalid={showErrors && !!nameError} describedBy={showErrors && nameError ? nameErrorId : undefined}
             />
             {showErrors && nameError && <FieldError id={nameErrorId}>{nameError}</FieldError>}
           </div>
 
-          <TextField label="担当教員" value={professor} onChange={setProfessor} placeholder="教員名" />
+          <TextField label="担当教員" value={professor} onChange={setProfessor} placeholder="例:細田 智久" />
 
           <div data-conflict={!!conflict}>
             <ChipGroup label="曜日" describedBy={conflict ? conflictId : undefined}>
@@ -111,21 +119,21 @@ export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }:
           </div>
 
           <ChipGroup label="棟">
-            {Array.from(new Set([...choices, editing.building])).map(b => (
+            {buildingChoices.map(b => (
               <Chip key={b} label={b} selected={building === b} onClick={() => setBuilding(b)} />
             ))}
           </ChipGroup>
 
           <ChipGroup label="階">
-            {editing.floor === null && <Chip label="階未登録" selected={floor === null} onClick={() => setFloor(null)} />}
-            {Array.from(new Set([1, 2, 3, 4, ...(editing.floor === null ? [] : [editing.floor])])).sort((a, b) => a - b).map(f => (
-              <Chip key={f} label={`${f}F`} selected={floor === f} onClick={() => setFloor(f)} grow ariaLabel={`${f}階`} />
+            <Chip label="階未登録" selected={floor === null} onClick={() => setFloor(null)} />
+            {floorChoices.map(f => (
+              <Chip key={f} label={`${f}F`} selected={floor === f} onClick={() => setFloor(f)} ariaLabel={`${f}階`} />
             ))}
           </ChipGroup>
 
           <div>
             <TextField
-              label="教室番号" required value={roomNumber} onChange={setRoomNumber} placeholder="例:203"
+              label="教室番号" required value={roomNumber} onChange={setRoomNumber} placeholder="例:501教室"
               invalid={showErrors && !!roomError} describedBy={showErrors && roomError ? roomErrorId : undefined}
             />
             {showErrors && roomError && <FieldError id={roomErrorId}>{roomError}</FieldError>}
@@ -138,10 +146,11 @@ export function CourseEditScreen({ existingCourses, editing, onSubmit, onBack }:
         <button
           type="submit"
           form="course-edit-form"
-          className="w-full rounded-2xl"
+          disabled={saving}
+          className="w-full rounded-2xl disabled:opacity-60"
           style={{ minHeight: 52, fontSize: 16, fontWeight: 700, backgroundColor: "#1967D2", color: "white" }}
         >
-          保存する
+          {saving ? "保存中..." : "保存する"}
         </button>
       </div>
     </motion.div>

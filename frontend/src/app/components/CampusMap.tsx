@@ -1,364 +1,441 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, Clock, Navigation, Footprints, Compass as CompassIcon } from "lucide-react";
-import type { Course, Destination } from "../types";
 import {
-  CAMPUS_BUILDINGS, GATE, findBuilding, findRoute, routeToPath, walkMinutes, type Point,
-} from "../data/campus";
+  ArrowLeft,
+  Building2,
+  Clock,
+  ExternalLink,
+  Footprints,
+  Loader2,
+  MapPin,
+  Navigation,
+  Search,
+  X,
+} from "lucide-react";
+import type { Course, Destination, MapMatchedPlace, MapPlaceItem, MapRouteResult } from "../types";
+import { fetchMapConfig, fetchMapRouteApi, searchMapApi } from "../api/client";
 import { useCampusLocation } from "../hooks/useCampusLocation";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
 import { formatFloor, formatRoom, formatSlotWithTime } from "../lib/schedule";
-import { GeoapifyCampusMap } from "./GeoapifyCampusMap";
+import { GeoapifyCampusMap, type MapOriginPoint, type MapPinTarget } from "./GeoapifyCampusMap";
 
-const TREES = [
-  [44,44],[76,60],[312,36],[342,56],[362,42],
-  [28,238],[52,272],[258,408],[288,432],[312,412],
-  [68,438],[86,458],[170,530],[220,530],
-];
-
-const MAP_WIDTH = 390;
-const MAP_HEIGHT = 560;
-const MAP_ZOOM = 1.3;
-
-function CurrentLocation({ at, heading, label }: { at: Point; heading: number | null; label: string }) {
-  const { x, y } = at;
-  return (
-    <g>
-      <motion.circle
-        cx={x} cy={y} r="22" fill="#4285F4" opacity="0.14"
-        animate={{ r: [18, 28, 18] }}
-        // 2.2.2 一時停止・停止・非表示:5 秒を超えて動き続けないよう、1 回だけ脈打たせる
-        transition={{ duration: 2.6, ease: "easeInOut" }}
-      />
-      {/* 向いている方角(地図は北が上なので、北 = 0° からそのまま回転させる) */}
-      {heading !== null && (
-        <path
-          d={`M ${x} ${y} L ${x - 13} ${y - 34} A 36 36 0 0 1 ${x + 13} ${y - 34} Z`}
-          fill="#4285F4" opacity="0.3"
-          transform={`rotate(${heading} ${x} ${y})`}
-        />
-      )}
-      <circle cx={x} cy={y} r="12" fill="#4285F4" opacity="0.22" />
-      <circle cx={x} cy={y} r="8" fill="#4285F4" stroke="white" strokeWidth="2.5" />
-      <text x={x} y={y + 20} textAnchor="middle" fontSize="9" fill="#185ABC" fontWeight="700">{label}</text>
-    </g>
-  );
-}
-
-function Compass() {
-  return (
-    <g>
-      <circle cx="355" cy="85" r="24" fill="white" opacity="0.96" stroke="#DADCE0" strokeWidth="1.2" />
-      {/* N — red */}
-      <polygon points="355,65 358.5,77 355,74 351.5,77" fill="#C5221F" />
-      {/* S */}
-      <polygon points="355,105 358.5,93 355,96 351.5,93" fill="#6B6F75" />
-      {/* E */}
-      <polygon points="375,85 363,88.5 366,85 363,81.5" fill="#6B6F75" />
-      {/* W */}
-      <polygon points="335,85 347,88.5 344,85 347,81.5" fill="#6B6F75" />
-      <text x="355" y="72" textAnchor="middle" fontSize="8" fontWeight="800" fill="#C5221F">N</text>
-      <text x="355" y="102" textAnchor="middle" fontSize="7" fill="#6B6F75">S</text>
-      <text x="371" y="88" textAnchor="middle" fontSize="7" fill="#6B6F75">E</text>
-      <text x="339" y="88" textAnchor="middle" fontSize="7" fill="#6B6F75">W</text>
-      <circle cx="355" cy="85" r="3.5" fill="#5F6368" />
-    </g>
-  );
-}
+const DEFAULT_ORIGIN: MapOriginPoint = {
+  lat: 35.484735,
+  lng: 133.068187,
+  label: "島根大学 正門(仮の現在地)",
+};
 
 type Props = {
   destination: Destination;
   course?: Course;
+  onChangeDestination?: (next: Destination) => void;
   onBack: () => void;
   onEnterBuilding: () => void;
 };
 
-export function CampusMap({ destination, course, onBack, onEnterBuilding }: Props) {
+function formatDestinationQuery(dest: Destination) {
+  return [dest.building, dest.roomNumber ? formatRoom(dest.roomNumber) : ""].filter(Boolean).join(" ");
+}
+
+export function CampusMap({ destination, course, onChangeDestination, onBack, onEnterBuilding }: Props) {
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
   const location = useCampusLocation();
-  const bld = findBuilding(destination.building);
-  const [mapView, setMapView] = useState<"checking" | "geoapify" | "schematic" | "disabled" | "unavailable">("checking");
+
+  const [useGeoapifyTiles, setUseGeoapifyTiles] = useState(false);
+  const [configChecked, setConfigChecked] = useState(false);
+  const [defaultOrigin, setDefaultOrigin] = useState<MapOriginPoint>(DEFAULT_ORIGIN);
+
+  // マップを開いたときに自動で DB 検索した目的地情報
+  const [matched, setMatched] = useState<MapMatchedPlace | null>(null);
+  const [searchingDest, setSearchingDest] = useState(true);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  // 徒歩経路情報
+  const [route, setRoute] = useState<MapRouteResult | null>(null);
+  const [loadingRoute, setLoadingRoute] = useState(false);
+
+  // マップ上の自動検索バー(DB の教室・棟をその場で再検索できる)
+  const [searchInput, setSearchInput] = useState(() => formatDestinationQuery(destination));
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<MapPlaceItem[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  // 1. マップ設定の取得
   useEffect(() => {
     const controller = new AbortController();
-    async function checkMap() {
-      try {
-        const response = await fetch("/api/v1/map/config", { signal: controller.signal });
-        if (!response.ok) throw new Error();
-        const config = await response.json();
-        if (!controller.signal.aborted) setMapView(config.enabled === true ? "geoapify" : "disabled");
-      } catch {
-        if (!controller.signal.aborted) setMapView("unavailable");
-      }
-    }
-    void checkMap();
+    fetchMapConfig(controller.signal)
+      .then(cfg => {
+        if (controller.signal.aborted) return;
+        setUseGeoapifyTiles(cfg.enabled === true);
+        if (cfg.defaultOrigin) {
+          setDefaultOrigin({
+            lat: cfg.defaultOrigin.lat,
+            lng: cfg.defaultOrigin.lng,
+            label: `${cfg.defaultOrigin.name}(仮の現在地)`,
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setUseGeoapifyTiles(false);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setConfigChecked(true);
+      });
     return () => controller.abort();
   }, []);
-  const showGeoapify = mapView === "geoapify";
-  const showUnavailable = useCallback(() => setMapView("unavailable"), []);
-  const [viewBox, setViewBox] = useState({
-    x: (MAP_WIDTH - MAP_WIDTH / MAP_ZOOM) / 2,
-    y: 80,
-    width: MAP_WIDTH / MAP_ZOOM,
-    height: MAP_HEIGHT / MAP_ZOOM,
-  });
-  const [isDragging, setIsDragging] = useState(false);
-  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
 
-  const usingGps = location.status === "ok" && location.point !== null;
-  const start = usingGps ? location.point! : GATE;
-  const route = useMemo(() => (bld ? findRoute(start, bld) : null), [bld, start.x, start.y]);
-  const walkText = route ? `徒歩約${walkMinutes(route)}分` : "地図の座標は未登録です";
+  // 2. マップを開いたら DB の教室・棟を自動で検索して位置情報を特定する
+  useEffect(() => {
+    const controller = new AbortController();
+    setSearchInput(formatDestinationQuery(destination));
+    setSearchingDest(true);
+    setSearchError(null);
 
-  // 講義から開いたときは講義名、キャンパス自由検索から開いたときは教室名か棟名を見出しにする
-  const title = course ? course.name : destination.roomNumber ? formatRoom(destination.roomNumber) : destination.building;
-  // 教室名が見出しになっているとき(キャンパス自由検索から開いたとき)は、ここでは階だけを出す
+    searchMapApi(
+      { buildingId: destination.building, roomNumber: destination.roomNumber },
+      controller.signal,
+    )
+      .then(res => {
+        if (controller.signal.aborted) return;
+        setMatched(res.matched);
+        if (res.origin) {
+          setDefaultOrigin({
+            lat: res.origin.lat,
+            lng: res.origin.lng,
+            label: `${res.origin.name}(仮の現在地)`,
+          });
+        }
+      })
+      .catch(err => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
+          setMatched(null);
+          setSearchError("教室の位置情報を検索できませんでした");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSearchingDest(false);
+      });
+
+    return () => controller.abort();
+  }, [destination.building, destination.roomNumber]);
+
+  // 起点(キャンパス内の GPS が取れたら現在地、それ以外は島根大学正門)
+  const origin: MapOriginPoint = useMemo(() => {
+    if (location.isNearCampus && location.geoCoords) {
+      return { lat: location.geoCoords.lat, lng: location.geoCoords.lng, label: "現在地" };
+    }
+    return defaultOrigin;
+  }, [location.isNearCampus, location.geoCoords, defaultOrigin]);
+
+  const destLocation = matched?.location ?? null;
+
+  // 3. 起点 → 目的地の棟までの徒歩経路を自動取得
+  useEffect(() => {
+    if (!destLocation) {
+      setRoute(null);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingRoute(true);
+    fetchMapRouteApi(
+      { fromLat: origin.lat, fromLng: origin.lng, toLat: destLocation.lat, toLng: destLocation.lng },
+      controller.signal,
+    )
+      .then(res => {
+        if (!controller.signal.aborted) setRoute(res);
+      })
+      .catch(err => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted) setRoute(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingRoute(false);
+      });
+    return () => controller.abort();
+  }, [origin.lat, origin.lng, destLocation?.lat, destLocation?.lng]);
+
+  // 4. マップ上の検索バーから DB の教室・棟をリアルタイム検索
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setLoadingSuggestions(true);
+      searchMapApi({ q: searchInput.trim() || undefined }, controller.signal)
+        .then(res => {
+          if (!controller.signal.aborted) setSuggestions(res.items.slice(0, 30));
+        })
+        .catch(err => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          if (!controller.signal.aborted) setSuggestions([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingSuggestions(false);
+        });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchInput, dropdownOpen]);
+
+  // 検索候補の外側クリックで閉じる
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [dropdownOpen]);
+
+  const selectMapItem = useCallback((item: MapPlaceItem) => {
+    setDropdownOpen(false);
+    const nextDest: Destination = item.kind === "room"
+      ? {
+          building: item.buildingId,
+          floor: item.floor,
+          roomNumber: item.roomNumber ?? undefined,
+          roomId: item.roomId,
+        }
+      : { building: item.buildingId };
+    onChangeDestination?.(nextDest);
+  }, [onChangeDestination]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (suggestions.length > 0) {
+      selectMapItem(suggestions[0]);
+      return;
+    }
+    const q = searchInput.trim();
+    if (!q) return;
+    setLoadingSuggestions(true);
+    searchMapApi({ q })
+      .then(res => {
+        if (res.items.length > 0) {
+          selectMapItem(res.items[0]);
+        } else {
+          setSuggestions([]);
+          setDropdownOpen(true);
+        }
+      })
+      .finally(() => setLoadingSuggestions(false));
+  };
+
+  // 表示用の名前・階・教室番号(DB 一致情報があればそちらの正規表記を使用)
+  const resolvedBuilding = matched?.buildingId ?? destination.building;
+  const resolvedFloor = destination.floor !== undefined ? destination.floor : (matched?.floor ?? undefined);
+  const resolvedRoomNumber = destination.roomNumber ?? matched?.roomNumber ?? undefined;
+
+  const title = course
+    ? course.name
+    : resolvedRoomNumber
+      ? formatRoom(resolvedRoomNumber)
+      : resolvedBuilding;
+
   const roomText = [
-    destination.floor !== undefined ? formatFloor(destination.floor) : "",
-    course && destination.roomNumber ? formatRoom(destination.roomNumber) : "",
+    resolvedFloor !== undefined ? formatFloor(resolvedFloor) : "",
+    course && resolvedRoomNumber ? formatRoom(resolvedRoomNumber) : "",
   ].filter(Boolean).join("　");
 
-  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    setIsDragging(true);
-  };
+  const pinTarget: MapPinTarget | null = useMemo(() => {
+    if (!destLocation) return null;
+    const labelParts = [
+      resolvedFloor !== undefined ? formatFloor(resolvedFloor) : "",
+      resolvedRoomNumber ? formatRoom(resolvedRoomNumber) : "",
+    ].filter(Boolean);
+    return {
+      lat: destLocation.lat,
+      lng: destLocation.lng,
+      building: resolvedBuilding,
+      roomLabel: labelParts.join(" ") || undefined,
+      courseName: course?.name,
+    };
+  }, [destLocation, resolvedBuilding, resolvedFloor, resolvedRoomNumber, course?.name]);
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointer.current || pointer.current.id !== event.pointerId) return;
-    const previous = pointer.current;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const scale = Math.max(rect.width / viewBox.width, rect.height / viewBox.height);
-    const dx = (event.clientX - previous.x) / scale;
-    const dy = (event.clientY - previous.y) / scale;
-    pointer.current = { ...previous, x: event.clientX, y: event.clientY };
-    setViewBox(current => ({
-      ...current,
-      x: Math.max(0, Math.min(MAP_WIDTH - current.width, current.x - dx)),
-      y: Math.max(0, Math.min(MAP_HEIGHT - current.height, current.y - dy)),
-    }));
-  };
+  const walkText = useMemo(() => {
+    if (searchingDest || loadingRoute) return "経路を検索中...";
+    if (searchError) return searchError;
+    if (!destLocation) return "この棟の地図座標は未登録です";
+    if (!route) return `${origin.label === "現在地" ? "現在地" : "正門"}からの位置を表示中`;
+    const fromLabel = origin.label === "現在地" ? "現在地から" : "正門から";
+    return `${fromLabel} 徒歩約${route.durationMinutes}分（約${route.distanceMeters}m）`;
+  }, [searchingDest, loadingRoute, searchError, destLocation, route, origin.label]);
 
-  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (pointer.current?.id !== event.pointerId) return;
-    pointer.current = null;
-    setIsDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
+  const googleMapsUrl = destLocation
+    ? `https://www.google.com/maps/dir/?api=1&destination=${destLocation.lat},${destLocation.lng}&travelmode=walking`
+    : null;
 
   return (
     <motion.div
-      className="flex flex-col h-full"
+      className="flex flex-col h-full bg-gray-100"
       initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
       transition={{ type: "spring", damping: 28, stiffness: 260 }}
     >
       {/* 画面の見出し(地図の画面なので見た目には出さず、読み上げとフォーカス移動に使う) */}
       <h1 ref={headingRef} tabIndex={-1} data-focus-fallback className="sr-only">
-        {destination.building}までのキャンパスマップ
+        {resolvedBuilding}までのキャンパスマップ
       </h1>
 
-      {mapView === "checking" ? (
-        <div role="status" className="absolute inset-x-0 top-0 bottom-[214px] grid place-items-center text-sm">地図を読み込み中</div>
-      ) : showGeoapify ? (
-        <div className="absolute inset-x-0 top-0 bottom-[214px]">
-          <GeoapifyCampusMap onUnavailable={showUnavailable} />
-        </div>
-      ) : (
-        <div
-          className="absolute inset-0"
-          style={{ bottom: 214, touchAction: "none", userSelect: "none", cursor: isDragging ? "grabbing" : "grab" }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-        >
-          {/* 1.1.1 非テキストコンテンツ:地図が伝えている内容を文字でも伝える */}
-          <svg
-            viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
-            className="w-full h-full"
-            preserveAspectRatio="xMidYMid slice"
-            style={{ pointerEvents: "none" }}
-            role="img" focusable="false"
-            aria-label={`キャンパスマップ。ドラッグして地図を移動できます。${destination.building}。${walkText}。北は上です。`}
-          >
+      {/* 地図表示エリア */}
+      <div className="absolute inset-x-0 top-0 bottom-[228px]">
+        {!configChecked ? (
+          <div role="status" className="w-full h-full grid place-items-center text-sm text-[#5F6368]">
+            地図を読み込み中...
+          </div>
+        ) : (
+          <GeoapifyCampusMap
+            useGeoapifyTiles={useGeoapifyTiles}
+            origin={origin}
+            destination={pinTarget}
+            routePoints={route?.points ?? null}
+            routeIsDirect={route?.source === "direct"}
+          />
+        )}
+      </div>
 
-            {/* Base ground */}
-            <rect width="390" height="560" fill="#E8EAED" />
-
-            {/* Green areas */}
-            <rect x="8"   y="8"   width="96"  height="86"  rx="7" fill="#C8E6C9" opacity="0.92" />
-            <rect x="286" y="8"   width="96"  height="86"  rx="7" fill="#C8E6C9" opacity="0.92" />
-            <rect x="8"   y="215" width="66"  height="95"  rx="6" fill="#C8E6C9" opacity="0.80" />
-            <rect x="238" y="385" width="90"  height="68"  rx="6" fill="#C8E6C9" opacity="0.78" />
-            <rect x="52"  y="418" width="52"  height="54"  rx="4" fill="#C8E6C9" opacity="0.72" />
-
-            {/* Trees */}
-            {TREES.map(([cx, cy], i) => (
-              <g key={i}>
-                <circle cx={cx} cy={cy} r="10" fill="#81C784" opacity="0.9" />
-                <circle cx={cx} cy={cy} r="6.5" fill="#66BB6A" opacity="0.75" />
-              </g>
-            ))}
-
-            {/* Roads — white(経路探索の道路データ ROADS と同じ位置) */}
-            {/* Main vertical */}
-            <rect x="182" y="0"   width="26"  height="560" fill="white" opacity="0.95" />
-            {/* Upper horizontal */}
-            <rect x="0"   y="132" width="390" height="17"  fill="white" opacity="0.9" />
-            {/* Middle horizontal */}
-            <rect x="0"   y="302" width="390" height="17"  fill="white" opacity="0.9" />
-            {/* Lower horizontal */}
-            <rect x="0"   y="458" width="390" height="17"  fill="white" opacity="0.85" />
-            {/* Left vertical */}
-            <rect x="109" y="132" width="16"  height="288" fill="white" opacity="0.9" />
-            {/* Right vertical */}
-            <rect x="263" y="132" width="16"  height="198" fill="white" opacity="0.85" />
-
-            {/* Road center dashes */}
-            <line x1="195" y1="0"   x2="195" y2="560" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
-            <line x1="0"   y1="140" x2="390" y2="140" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
-            <line x1="0"   y1="310" x2="390" y2="310" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
-
-            {/* Buildings */}
-            {CAMPUS_BUILDINGS.map(b => {
-              const isTarget = b.id === destination.building;
-              const bgColor =
-                isTarget         ? "#E8F0FE" :
-                b.id === "食堂"  ? "#FFF8E1" :
-                b.id === "体育館"? "#F3E5F5" :
-                "#ECEFF1";
-              const strokeColor =
-                isTarget         ? "#1967D2" :
-                b.id === "食堂"  ? "#FFE082" :
-                "#B0BEC5";
-
-              return (
-                <g key={b.id}>
-                  {isTarget && (
-                    <rect x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx="7"
-                      fill="#1967D2" opacity="0.12" />
-                  )}
-                  <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="5"
-                    fill={bgColor} stroke={strokeColor} strokeWidth={isTarget ? 2.5 : 1.5} />
-                  <text
-                    x={b.labelX} y={b.labelY}
-                    textAnchor="middle" fontSize={isTarget ? 12 : 11}
-                    fontWeight={isTarget ? "700" : "500"}
-                    fill={isTarget ? "#1967D2" : b.id === "食堂" ? "#8D5B00" : "#546E7A"}
-                  >
-                    {b.id}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* 正門 */}
-            <rect x="174" y="498" width="42" height="22" rx="4" fill="#37474F" />
-            <text x="195" y="513" textAnchor="middle" fontSize="10" fill="white" fontWeight="700">正　門</text>
-
-            {/* Route — 現在地(使えないときは正門)から目的の建物の入口まで */}
-            {route && (
-              <>
-                <motion.path
-                  key={`w-${bld!.id}`}
-                  d={routeToPath(route)} fill="none"
-                  stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"
-                  opacity="0.55"
-                  initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
-                  transition={{ duration: 1.2, ease: "easeOut", delay: 0.25 }}
-                />
-                <motion.path
-                  key={`b-${bld!.id}`}
-                  d={routeToPath(route)} fill="none"
-                  stroke="#1967D2" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"
-                  initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
-                  transition={{ duration: 1.2, ease: "easeOut", delay: 0.25 }}
-                />
-              </>
-            )}
-
-            {/* 現在地 */}
-            <CurrentLocation at={start} heading={location.heading} label={usingGps ? "現在地" : "正門(仮の現在地)"} />
-
-            {/* Compass */}
-            <Compass />
-          </svg>
-        </div>
-      )}
-
-      {/* Top controls */}
+      {/* 上部バー: 戻るボタン + DB 教室自動検索バー */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 pt-12 px-3">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="pointer-events-auto w-10 h-10 rounded-full bg-white flex items-center justify-center flex-shrink-0"
-            style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
-            aria-label="前の画面に戻る"
-          >
-            <ArrowLeft size={20} color="#202124" aria-hidden="true" />
-          </button>
-          {mapView !== "disabled" && mapView !== "checking" && (
+        <div ref={searchBoxRef} className="pointer-events-auto">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setMapView(showGeoapify ? "schematic" : "geoapify")}
-              className="pointer-events-auto rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#185ABC] shadow-md"
+              onClick={onBack}
+              className="w-10 h-10 rounded-full bg-white flex items-center justify-center flex-shrink-0"
+              style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
+              aria-label="前の画面に戻る"
             >
-              {showGeoapify ? "構内案内図を表示" : "周辺地図を表示"}
+              <ArrowLeft size={20} color="#202124" aria-hidden="true" />
             </button>
+
+            <form
+              role="search"
+              aria-label="マップ内の教室・棟を検索"
+              onSubmit={handleSearchSubmit}
+              className="flex-1 flex items-center gap-1.5 bg-white rounded-full px-3"
+              style={{ minHeight: 42, boxShadow: "0 2px 10px rgba(0,0,0,0.22)" }}
+            >
+              {searchingDest ? (
+                <Loader2 size={16} color="#1967D2" className="animate-spin flex-shrink-0" aria-hidden="true" />
+              ) : (
+                <Search size={16} color="#5F6368" className="flex-shrink-0" aria-hidden="true" />
+              )}
+              <input
+                type="text"
+                value={searchInput}
+                onFocus={() => setDropdownOpen(true)}
+                onChange={e => {
+                  setSearchInput(e.target.value);
+                  setDropdownOpen(true);
+                }}
+                placeholder="DBの教室・棟を検索..."
+                aria-label="DBの教室・棟を検索"
+                className="flex-1 min-w-0 bg-transparent text-sm text-[#202124] py-2 outline-none"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput("");
+                    setDropdownOpen(true);
+                  }}
+                  className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+                  aria-label="検索語を消す"
+                >
+                  <X size={15} color="#5F6368" aria-hidden="true" />
+                </button>
+              )}
+            </form>
+          </div>
+
+          {/* DB 教室検索候補ドロップダウン */}
+          {dropdownOpen && (
+            <div
+              className="mt-2 bg-white rounded-2xl overflow-hidden max-h-60 overflow-y-auto"
+              style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.25)", border: "1px solid #DADCE0" }}
+            >
+              {loadingSuggestions ? (
+                <p className="px-4 py-3 text-xs text-[#5F6368]" role="status">DBの教室を検索中...</p>
+              ) : suggestions.length === 0 ? (
+                <p className="px-4 py-3 text-xs text-[#5F6368]">一致する教室・棟が DB にありません</p>
+              ) : (
+                <ul>
+                  {suggestions.map(item => (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        onClick={() => selectMapItem(item)}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-gray-50 active:bg-gray-100"
+                        style={{ borderBottom: "1px solid #F1F3F4" }}
+                      >
+                        {item.kind === "building" ? (
+                          <Building2 size={16} color="#185ABC" className="flex-shrink-0" aria-hidden="true" />
+                        ) : (
+                          <MapPin size={16} color="#D93025" className="flex-shrink-0" aria-hidden="true" />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#202124]">
+                            {item.title}
+                          </p>
+                          <p className="truncate text-xs text-[#5F6368]">
+                            {item.kind === "room"
+                              ? `${item.buildingId} ${formatFloor(item.floor)}`
+                              : "棟全体を表示"}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
-        {mapView === "unavailable" && (
-          <p role="status" className="mt-2 rounded-lg bg-white px-3 py-2 text-xs text-[#202124] shadow">
-            周辺地図を読み込めなかったため、構内案内図を表示しています。
-          </p>
-        )}
-
-        {/* iPhone の Safari は、方角センサーの許可をボタンから求める必要がある */}
-        {!showGeoapify && location.headingPermission === "prompt" && (
-          <div className="flex justify-end mt-2">
-            <button
-              onClick={location.requestHeading}
-              className="pointer-events-auto flex items-center gap-1.5 bg-white rounded-full px-3 py-2"
-              style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)", fontSize: 12, fontWeight: 600, color: "#1967D2" }}
-            >
-              <CompassIcon size={16} color="#1967D2" aria-hidden="true" />
-              向いている方角を表示
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Bottom card */}
       <div
         className="absolute bottom-0 left-0 right-0 bg-white rounded-t-3xl z-20"
-        style={{ minHeight: 214, boxShadow: "0 -2px 20px rgba(0,0,0,0.15)" }}
+        style={{ minHeight: 228, boxShadow: "0 -2px 20px rgba(0,0,0,0.15)" }}
       >
         <div className="flex justify-center pt-3 pb-2">
           <div className="w-10 h-1 rounded-full bg-gray-300" />
         </div>
 
-        <div className="px-5">
+        <div className="px-5 pb-4">
           {/* Course name / place name + tags */}
           <p className="truncate" style={{ fontSize: 19, fontWeight: 700, color: "#202124", lineHeight: 1.3 }}>
             {title}
           </p>
-          <div className="flex items-center gap-2 mt-1.5">
-            <span className="px-2 py-0.5 rounded-md"
-              style={{ fontSize: 12, fontWeight: 700, backgroundColor: "#E8F0FE", color: "#185ABC" }}>
-              {destination.building}
+          <div className="flex items-center flex-wrap gap-2 mt-1.5">
+            <span
+              className="px-2 py-0.5 rounded-md"
+              style={{ fontSize: 12, fontWeight: 700, backgroundColor: "#E8F0FE", color: "#185ABC" }}
+            >
+              {resolvedBuilding}
             </span>
             {roomText && <span style={{ fontSize: 13, color: "#5F6368" }}>{roomText}</span>}
+            {matched?.roomId && (
+              <span
+                className="px-2 py-0.5 rounded-md"
+                style={{ fontSize: 11, fontWeight: 600, backgroundColor: "#E6F4EA", color: "#137333" }}
+              >
+                DB登録教室
+              </span>
+            )}
           </div>
 
           {/* Info row */}
-          <div className="flex items-center gap-4 mt-2.5 pt-2.5" style={{ borderTop: "1px solid #E8EAED" }}>
-            <div className="flex items-center gap-1.5">
-              {!showGeoapify && <Footprints size={14} color="#1967D2" aria-hidden="true" />}
+          <div className="flex items-center flex-wrap gap-x-4 gap-y-1 mt-2.5 pt-2.5" style={{ borderTop: "1px solid #E8EAED" }}>
+            <div className="flex items-center gap-1.5" role="status" aria-live="polite">
+              <Footprints size={14} color="#1967D2" aria-hidden="true" />
               <span style={{ fontSize: 12, color: "#1967D2", fontWeight: 600 }}>
-                {showGeoapify ? "松江キャンパス周辺" : walkText}
+                {walkText}
               </span>
             </div>
             {course && (
@@ -369,18 +446,35 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
             )}
           </div>
 
-          {/* Enter building button */}
-          <motion.button
-            whileTap={{ scale: 0.97 }}
-            onClick={onEnterBuilding}
-            className="w-full rounded-2xl py-3.5 flex items-center justify-center gap-2 mt-3"
-            style={{ backgroundColor: "#1967D2" }}
-          >
-            <Navigation size={17} color="white" aria-hidden="true" />
-            <span style={{ fontSize: 15, fontWeight: 700, color: "white" }}>
-              建物に入る <span aria-hidden="true">→</span> フロアマップ
-            </span>
-          </motion.button>
+          {/* Action buttons */}
+          <div className="flex gap-2 mt-3">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={onEnterBuilding}
+              className="flex-1 rounded-2xl py-3.5 flex items-center justify-center gap-2"
+              style={{ backgroundColor: "#1967D2" }}
+            >
+              <Navigation size={17} color="white" aria-hidden="true" />
+              <span style={{ fontSize: 14, fontWeight: 700, color: "white" }}>
+                建物に入る <span aria-hidden="true">→</span> フロアマップ
+              </span>
+            </motion.button>
+
+            {googleMapsUrl && (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-2xl px-3.5 py-3.5 flex items-center justify-center gap-1 flex-shrink-0"
+                style={{ backgroundColor: "#E8F0FE", color: "#185ABC", fontSize: 13, fontWeight: 700 }}
+                aria-label={`${resolvedBuilding}への経路をGoogleマップで開く`}
+              >
+                <ExternalLink size={15} aria-hidden="true" />
+                <span>経路</span>
+              </a>
+            )}
+          </div>
         </div>
       </div>
     </motion.div>

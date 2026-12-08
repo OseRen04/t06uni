@@ -19,6 +19,7 @@ export function ScreenHeader({ title, subtitle, onBack, backLabel, divider = tru
     <div className="bg-white pt-12 pb-3 px-4" style={divider ? { boxShadow: "0 1px 0 #E8EAED" } : undefined}>
       <div className="flex items-center gap-3">
         <button
+          type="button"
           onClick={onBack}
           className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
           style={{ backgroundColor: "#F1F3F4" }}
@@ -82,6 +83,7 @@ export function TextField({ label, value, onChange, placeholder, icon, onEnter, 
         />
         {value && (
           <button
+            type="button"
             onClick={() => onChange("")}
             className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center flex-shrink-0"
             aria-label={`${label}の入力を消す`}
@@ -130,6 +132,7 @@ export function Chip({ label, selected, onClick, grow, ariaLabel }: {
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-pressed={selected}
       aria-label={ariaLabel}
