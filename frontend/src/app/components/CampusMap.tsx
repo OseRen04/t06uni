@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowLeft, Clock, Navigation, Footprints, Compass as CompassIcon } from "lucide-react";
 import type { Course, Destination } from "../types";
@@ -8,6 +8,7 @@ import {
 import { useCampusLocation } from "../hooks/useCampusLocation";
 import { useFocusOnMount } from "../hooks/useFocusOnMount";
 import { formatFloor, formatRoom, formatSlotWithTime } from "../lib/schedule";
+import { GeoapifyCampusMap } from "./GeoapifyCampusMap";
 
 const TREES = [
   [44,44],[76,60],[312,36],[342,56],[362,42],
@@ -18,6 +19,7 @@ const TREES = [
 const MAP_WIDTH = 390;
 const MAP_HEIGHT = 560;
 const MAP_ZOOM = 1.3;
+const GEOAPIFY_API_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY?.trim();
 
 function CurrentLocation({ at, heading, label }: { at: Point; heading: number | null; label: string }) {
   const { x, y } = at;
@@ -76,6 +78,11 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
   const headingRef = useFocusOnMount<HTMLHeadingElement>();
   const location = useCampusLocation();
   const bld = findBuilding(destination.building);
+  const [mapView, setMapView] = useState<"geoapify" | "schematic" | "unavailable">(
+    GEOAPIFY_API_KEY ? "geoapify" : "schematic",
+  );
+  const showGeoapify = GEOAPIFY_API_KEY && mapView === "geoapify";
+  const showUnavailable = useCallback(() => setMapView("unavailable"), []);
   const [viewBox, setViewBox] = useState({
     x: (MAP_WIDTH - MAP_WIDTH / MAP_ZOOM) / 2,
     y: 80,
@@ -141,145 +148,164 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
         {destination.building}までのキャンパスマップ
       </h1>
 
-      {/* Full-screen map SVG */}
-      <div
-        className="absolute inset-0"
-        style={{ bottom: 214, touchAction: "none", userSelect: "none", cursor: isDragging ? "grabbing" : "grab" }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-      >
-        {/* 1.1.1 非テキストコンテンツ:地図が伝えている内容を文字でも伝える */}
-        <svg
-          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
-          className="w-full h-full"
-          preserveAspectRatio="xMidYMid slice"
-          style={{ pointerEvents: "none" }}
-          role="img" focusable="false"
-          aria-label={`キャンパスマップ。ドラッグして地図を移動できます。${destination.building}。${walkText}。北は上です。`}
+      {showGeoapify ? (
+        <GeoapifyCampusMap apiKey={GEOAPIFY_API_KEY} onUnavailable={showUnavailable} />
+      ) : (
+        <div
+          className="absolute inset-0"
+          style={{ bottom: 214, touchAction: "none", userSelect: "none", cursor: isDragging ? "grabbing" : "grab" }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
         >
+          {/* 1.1.1 非テキストコンテンツ:地図が伝えている内容を文字でも伝える */}
+          <svg
+            viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
+            className="w-full h-full"
+            preserveAspectRatio="xMidYMid slice"
+            style={{ pointerEvents: "none" }}
+            role="img" focusable="false"
+            aria-label={`キャンパスマップ。ドラッグして地図を移動できます。${destination.building}。${walkText}。北は上です。`}
+          >
 
-          {/* Base ground */}
-          <rect width="390" height="560" fill="#E8EAED" />
+            {/* Base ground */}
+            <rect width="390" height="560" fill="#E8EAED" />
 
-          {/* Green areas */}
-          <rect x="8"   y="8"   width="96"  height="86"  rx="7" fill="#C8E6C9" opacity="0.92" />
-          <rect x="286" y="8"   width="96"  height="86"  rx="7" fill="#C8E6C9" opacity="0.92" />
-          <rect x="8"   y="215" width="66"  height="95"  rx="6" fill="#C8E6C9" opacity="0.80" />
-          <rect x="238" y="385" width="90"  height="68"  rx="6" fill="#C8E6C9" opacity="0.78" />
-          <rect x="52"  y="418" width="52"  height="54"  rx="4" fill="#C8E6C9" opacity="0.72" />
+            {/* Green areas */}
+            <rect x="8"   y="8"   width="96"  height="86"  rx="7" fill="#C8E6C9" opacity="0.92" />
+            <rect x="286" y="8"   width="96"  height="86"  rx="7" fill="#C8E6C9" opacity="0.92" />
+            <rect x="8"   y="215" width="66"  height="95"  rx="6" fill="#C8E6C9" opacity="0.80" />
+            <rect x="238" y="385" width="90"  height="68"  rx="6" fill="#C8E6C9" opacity="0.78" />
+            <rect x="52"  y="418" width="52"  height="54"  rx="4" fill="#C8E6C9" opacity="0.72" />
 
-          {/* Trees */}
-          {TREES.map(([cx, cy], i) => (
-            <g key={i}>
-              <circle cx={cx} cy={cy} r="10" fill="#81C784" opacity="0.9" />
-              <circle cx={cx} cy={cy} r="6.5" fill="#66BB6A" opacity="0.75" />
-            </g>
-          ))}
-
-          {/* Roads — white(経路探索の道路データ ROADS と同じ位置) */}
-          {/* Main vertical */}
-          <rect x="182" y="0"   width="26"  height="560" fill="white" opacity="0.95" />
-          {/* Upper horizontal */}
-          <rect x="0"   y="132" width="390" height="17"  fill="white" opacity="0.9" />
-          {/* Middle horizontal */}
-          <rect x="0"   y="302" width="390" height="17"  fill="white" opacity="0.9" />
-          {/* Lower horizontal */}
-          <rect x="0"   y="458" width="390" height="17"  fill="white" opacity="0.85" />
-          {/* Left vertical */}
-          <rect x="109" y="132" width="16"  height="288" fill="white" opacity="0.9" />
-          {/* Right vertical */}
-          <rect x="263" y="132" width="16"  height="198" fill="white" opacity="0.85" />
-
-          {/* Road center dashes */}
-          <line x1="195" y1="0"   x2="195" y2="560" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
-          <line x1="0"   y1="140" x2="390" y2="140" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
-          <line x1="0"   y1="310" x2="390" y2="310" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
-
-          {/* Buildings */}
-          {CAMPUS_BUILDINGS.map(b => {
-            const isTarget = b.id === destination.building;
-            const bgColor =
-              isTarget         ? "#E8F0FE" :
-              b.id === "食堂"  ? "#FFF8E1" :
-              b.id === "体育館"? "#F3E5F5" :
-              "#ECEFF1";
-            const strokeColor =
-              isTarget         ? "#1967D2" :
-              b.id === "食堂"  ? "#FFE082" :
-              "#B0BEC5";
-
-            return (
-              <g key={b.id}>
-                {isTarget && (
-                  <rect x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx="7"
-                    fill="#1967D2" opacity="0.12" />
-                )}
-                <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="5"
-                  fill={bgColor} stroke={strokeColor} strokeWidth={isTarget ? 2.5 : 1.5} />
-                <text
-                  x={b.labelX} y={b.labelY}
-                  textAnchor="middle" fontSize={isTarget ? 12 : 11}
-                  fontWeight={isTarget ? "700" : "500"}
-                  fill={isTarget ? "#1967D2" : b.id === "食堂" ? "#8D5B00" : "#546E7A"}
-                >
-                  {b.id}
-                </text>
+            {/* Trees */}
+            {TREES.map(([cx, cy], i) => (
+              <g key={i}>
+                <circle cx={cx} cy={cy} r="10" fill="#81C784" opacity="0.9" />
+                <circle cx={cx} cy={cy} r="6.5" fill="#66BB6A" opacity="0.75" />
               </g>
-            );
-          })}
+            ))}
 
-          {/* 正門 */}
-          <rect x="174" y="498" width="42" height="22" rx="4" fill="#37474F" />
-          <text x="195" y="513" textAnchor="middle" fontSize="10" fill="white" fontWeight="700">正　門</text>
+            {/* Roads — white(経路探索の道路データ ROADS と同じ位置) */}
+            {/* Main vertical */}
+            <rect x="182" y="0"   width="26"  height="560" fill="white" opacity="0.95" />
+            {/* Upper horizontal */}
+            <rect x="0"   y="132" width="390" height="17"  fill="white" opacity="0.9" />
+            {/* Middle horizontal */}
+            <rect x="0"   y="302" width="390" height="17"  fill="white" opacity="0.9" />
+            {/* Lower horizontal */}
+            <rect x="0"   y="458" width="390" height="17"  fill="white" opacity="0.85" />
+            {/* Left vertical */}
+            <rect x="109" y="132" width="16"  height="288" fill="white" opacity="0.9" />
+            {/* Right vertical */}
+            <rect x="263" y="132" width="16"  height="198" fill="white" opacity="0.85" />
 
-          {/* Route — 現在地(使えないときは正門)から目的の建物の入口まで */}
-          {route && (
-            <>
-              <motion.path
-                key={`w-${bld!.id}`}
-                d={routeToPath(route)} fill="none"
-                stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"
-                opacity="0.55"
-                initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
-                transition={{ duration: 1.2, ease: "easeOut", delay: 0.25 }}
-              />
-              <motion.path
-                key={`b-${bld!.id}`}
-                d={routeToPath(route)} fill="none"
-                stroke="#1967D2" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"
-                initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
-                transition={{ duration: 1.2, ease: "easeOut", delay: 0.25 }}
-              />
-            </>
-          )}
+            {/* Road center dashes */}
+            <line x1="195" y1="0"   x2="195" y2="560" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
+            <line x1="0"   y1="140" x2="390" y2="140" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
+            <line x1="0"   y1="310" x2="390" y2="310" stroke="#FDD835" strokeWidth="1.2" strokeDasharray="10 8" opacity="0.45" />
 
-          {/* 現在地 */}
-          <CurrentLocation at={start} heading={location.heading} label={usingGps ? "現在地" : "正門(仮の現在地)"} />
+            {/* Buildings */}
+            {CAMPUS_BUILDINGS.map(b => {
+              const isTarget = b.id === destination.building;
+              const bgColor =
+                isTarget         ? "#E8F0FE" :
+                b.id === "食堂"  ? "#FFF8E1" :
+                b.id === "体育館"? "#F3E5F5" :
+                "#ECEFF1";
+              const strokeColor =
+                isTarget         ? "#1967D2" :
+                b.id === "食堂"  ? "#FFE082" :
+                "#B0BEC5";
 
-          {/* Compass */}
-          <Compass />
-        </svg>
-      </div>
+              return (
+                <g key={b.id}>
+                  {isTarget && (
+                    <rect x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx="7"
+                      fill="#1967D2" opacity="0.12" />
+                  )}
+                  <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="5"
+                    fill={bgColor} stroke={strokeColor} strokeWidth={isTarget ? 2.5 : 1.5} />
+                  <text
+                    x={b.labelX} y={b.labelY}
+                    textAnchor="middle" fontSize={isTarget ? 12 : 11}
+                    fontWeight={isTarget ? "700" : "500"}
+                    fill={isTarget ? "#1967D2" : b.id === "食堂" ? "#8D5B00" : "#546E7A"}
+                  >
+                    {b.id}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* 正門 */}
+            <rect x="174" y="498" width="42" height="22" rx="4" fill="#37474F" />
+            <text x="195" y="513" textAnchor="middle" fontSize="10" fill="white" fontWeight="700">正　門</text>
+
+            {/* Route — 現在地(使えないときは正門)から目的の建物の入口まで */}
+            {route && (
+              <>
+                <motion.path
+                  key={`w-${bld!.id}`}
+                  d={routeToPath(route)} fill="none"
+                  stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"
+                  opacity="0.55"
+                  initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
+                  transition={{ duration: 1.2, ease: "easeOut", delay: 0.25 }}
+                />
+                <motion.path
+                  key={`b-${bld!.id}`}
+                  d={routeToPath(route)} fill="none"
+                  stroke="#1967D2" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"
+                  initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
+                  transition={{ duration: 1.2, ease: "easeOut", delay: 0.25 }}
+                />
+              </>
+            )}
+
+            {/* 現在地 */}
+            <CurrentLocation at={start} heading={location.heading} label={usingGps ? "現在地" : "正門(仮の現在地)"} />
+
+            {/* Compass */}
+            <Compass />
+          </svg>
+        </div>
+      )}
 
       {/* Top controls */}
-      <div className="absolute top-0 left-0 right-0 z-30 pt-12 px-3">
-        <button
-          onClick={onBack}
-          className="w-10 h-10 rounded-full bg-white flex items-center justify-center flex-shrink-0"
-          style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
-          aria-label="前の画面に戻る"
-        >
-          <ArrowLeft size={20} color="#202124" aria-hidden="true" />
-        </button>
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 pt-12 px-3">
+        <div className="flex items-center justify-between">
+          <button
+            onClick={onBack}
+            className="pointer-events-auto w-10 h-10 rounded-full bg-white flex items-center justify-center flex-shrink-0"
+            style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)" }}
+            aria-label="前の画面に戻る"
+          >
+            <ArrowLeft size={20} color="#202124" aria-hidden="true" />
+          </button>
+          {GEOAPIFY_API_KEY && (
+            <button
+              type="button"
+              onClick={() => setMapView(showGeoapify ? "schematic" : "geoapify")}
+              className="pointer-events-auto rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#185ABC] shadow-md"
+            >
+              {showGeoapify ? "構内案内図を表示" : "周辺地図を表示"}
+            </button>
+          )}
+        </div>
+        {mapView === "unavailable" && (
+          <p role="status" className="mt-2 rounded-lg bg-white px-3 py-2 text-xs text-[#202124] shadow">
+            周辺地図を読み込めなかったため、構内案内図を表示しています。
+          </p>
+        )}
 
         {/* iPhone の Safari は、方角センサーの許可をボタンから求める必要がある */}
-        {location.headingPermission === "prompt" && (
+        {!showGeoapify && location.headingPermission === "prompt" && (
           <div className="flex justify-end mt-2">
             <button
               onClick={location.requestHeading}
-              className="flex items-center gap-1.5 bg-white rounded-full px-3 py-2"
+              className="pointer-events-auto flex items-center gap-1.5 bg-white rounded-full px-3 py-2"
               style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.25)", fontSize: 12, fontWeight: 600, color: "#1967D2" }}
             >
               <CompassIcon size={16} color="#1967D2" aria-hidden="true" />
@@ -314,8 +340,10 @@ export function CampusMap({ destination, course, onBack, onEnterBuilding }: Prop
           {/* Info row */}
           <div className="flex items-center gap-4 mt-2.5 pt-2.5" style={{ borderTop: "1px solid #E8EAED" }}>
             <div className="flex items-center gap-1.5">
-              <Footprints size={14} color="#1967D2" aria-hidden="true" />
-              <span style={{ fontSize: 12, color: "#1967D2", fontWeight: 600 }}>{walkText}</span>
+              {!showGeoapify && <Footprints size={14} color="#1967D2" aria-hidden="true" />}
+              <span style={{ fontSize: 12, color: "#1967D2", fontWeight: 600 }}>
+                {showGeoapify ? "松江キャンパス周辺" : walkText}
+              </span>
             </div>
             {course && (
               <div className="flex items-center gap-1.5">

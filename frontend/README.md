@@ -99,6 +99,12 @@ npm run dev  # 開発サーバーを起動(Vite)
 
 本番ビルドはルートで `npm run build`（`frontend/dist/` に出力）。`frontend` 内から `npm run dev`・`npm run build` を実行することもできる。
 
+### Geoapify の周辺地図
+
+松江キャンパスの周辺地図にはブラウザ公開用のタイル専用キーを使う。Vercel の `t06uni` の Production に `VITE_GEOAPIFY_API_KEY` を設定して再デプロイする。Geoapify 側では `https://t06uni.vercel.app/` を許可リファラーに設定する。徒歩経路用のサーバーキーはバックエンドで管理する。
+
+キーが未設定の場合は構内案内図を表示する。周辺地図から「構内案内図を表示」を押すと、従来の棟案内に切り替わる。
+
 ### PWA
 
 iPhone では Safari の共有メニューから「ホーム画面に追加」を選び、「ウェブアプリとして開く」が表示されたらオンにする。Android の Chrome ではメニューから「ホーム画面に追加」→「インストール」を選ぶ。

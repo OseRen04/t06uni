@@ -19,10 +19,10 @@ jobs:
     timeout-minutes: 15
     environment:
       name: frontend-production
-      url: https://campus-navi-t06.vercel.app
+      url: https://t06uni.vercel.app
     env:
       VERCEL_ORG_ID: team_PDUs5Y09IwH9hkhKRC2Dwg3r
-      VERCEL_PROJECT_ID: prj_KzSqMjhgIssHsu6CuwCUMi3Wce2U
+      VERCEL_PROJECT_ID: prj_TBf87rf1NBSdLVqKoohLed3Sbz17
       CAMPUS_HOSTED: '1'
       VERCEL_TELEMETRY_DISABLED: '1'
       VERCEL_BACKEND_ENABLED: ${{ vars.VERCEL_BACKEND_ENABLED == 'true' }}
@@ -74,15 +74,15 @@ jobs:
       - name: Check the published frontend
         run: |
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
-            https://campus-navi-t06.vercel.app/ --output "$RUNNER_TEMP/campus-navi-index.html"
+            https://t06uni.vercel.app/ --output "$RUNNER_TEMP/campus-navi-index.html"
           cmp frontend/dist/index.html "$RUNNER_TEMP/campus-navi-index.html"
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
-            https://campus-navi-t06.vercel.app/manifest.webmanifest | jq -e '.display == "standalone"'
+            https://t06uni.vercel.app/manifest.webmanifest | jq -e '.display == "standalone"'
 
       - name: Check the published API
         if: env.VERCEL_BACKEND_ENABLED == 'true'
         run: |
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
-            https://campus-navi-t06.vercel.app/healthz | jq -e '.status == "ok"'
+            https://t06uni.vercel.app/healthz | jq -e '.status == "ok"'
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 \
-            https://campus-navi-t06.vercel.app/api/v1/terms | jq -e '.items | length > 0'
+            https://t06uni.vercel.app/api/v1/terms | jq -e '.items | length > 0'
